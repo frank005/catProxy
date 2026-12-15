@@ -101,7 +101,6 @@ function updateEncryptionFieldVisibility() {
     const enableEl = document.getElementById('enableEncryption');
     const fields = document.getElementById('encryptionFields');
     const saltGroup = document.getElementById('encryptionSaltGroup');
-    const dataStreamGroup = document.getElementById('encryptDataStreamGroup');
     const modeEl = document.getElementById('encryptionMode');
 
     if (!enableEl || !fields) return;
@@ -109,7 +108,6 @@ function updateEncryptionFieldVisibility() {
     fields.hidden = !enableEl.checked;
     const gcm2 = enableEl.checked && modeEl && isGcm2Mode(modeEl.value);
     if (saltGroup) saltGroup.hidden = !gcm2;
-    if (dataStreamGroup) dataStreamGroup.hidden = !gcm2;
 }
 
 function initEncryptionUi() {

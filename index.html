@@ -83,7 +83,7 @@
                     <label for="userId">User ID (optional)</label>
                     <input type="text" id="userId" placeholder="Enter user ID" autocomplete="off">
                 </div>
-                <div class="input-group">
+                <div class="input-group span-2">
                     <label for="appCertificate">App Certificate (optional)</label>
                     <div class="input-with-button">
                         <input type="password" id="appCertificate" placeholder="For local token generation" autocomplete="off">
@@ -125,11 +125,9 @@
                             <input type="text" id="encryptionSalt" placeholder="Base64 salt" autocomplete="off">
                             <button type="button" id="generateSaltBtn" title="Generate random salt">Generate Salt</button>
                         </div>
-                    </div>
-                    <div class="input-group encryption-checkbox-group" id="encryptDataStreamGroup" hidden>
-                        <label class="plain-label" for="encryptDataStream">
+                        <label class="inline-check" for="encryptDataStream">
                             <input type="checkbox" id="encryptDataStream">
-                            <span>Encrypt data stream</span>
+                            Encrypt data stream
                         </label>
                     </div>
                 </div>
