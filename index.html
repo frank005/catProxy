@@ -12,6 +12,9 @@
     <script src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/agora-beauty/agora-extension-beauty.js"></script>
     <script src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/watermark/index.js"></script>
     <script type="text/javascript" src="https://unpkg.com/default-passive-events"></script>
+    <script src="js/pako.min.js"></script>
+    <script src="js/AccessToken2.js"></script>
+    <script src="js/RtcTokenBuilder2.js"></script>
     <style>
         .beauty-controls {
             margin-top: 10px;
@@ -56,30 +59,84 @@
                 <img src="https://external-preview.redd.it/psbattle-this-silly-cat-v0-wBI0MzDN_yfD5jdY7ySASwg3KecJGGLa749_jiG5dVs.jpg?width=640&crop=smart&auto=webp&s=bc20d15296fadb878300018f1ec9cf8ddc8c1899" alt="Cat Logo">
                 <h1>Cat Proxy Demo</h1>
             </div>
-            <!--<div class="invite-link">
-                <input type="text" id="inviteLink" readonly>
-                <button onclick="copyInviteLink()">Copy Link</button>
-            </div>-->
+            <div class="mode-toggle" role="group" aria-label="UI mode">
+                <button type="button" id="simpleModeBtn" class="mode-btn active">Simple</button>
+                <button type="button" id="advancedModeBtn" class="mode-btn">Advanced</button>
+            </div>
         </header>
 
         <main>
-            <div class="controls">
+            <div class="controls" id="simpleControls">
                 <div class="input-group">
                     <label for="appId">APP ID</label>
-                    <input type="text" id="appId" placeholder="Enter your APP ID">
+                    <input type="text" id="appId" placeholder="Enter your APP ID" autocomplete="off">
                 </div>
                 <div class="input-group">
                     <label for="token">Token (optional)</label>
-                    <input type="text" id="token" placeholder="Enter token">
+                    <input type="text" id="token" placeholder="Enter token or generate below" autocomplete="off">
                 </div>
                 <div class="input-group">
                     <label for="channelName">Channel Name</label>
-                    <input type="text" id="channelName" placeholder="Enter channel name">
+                    <input type="text" id="channelName" placeholder="Enter channel name" autocomplete="off">
                 </div>
                 <div class="input-group">
                     <label for="userId">User ID (optional)</label>
-                    <input type="text" id="userId" placeholder="Enter user ID">
+                    <input type="text" id="userId" placeholder="Enter user ID" autocomplete="off">
                 </div>
+                <div class="input-group">
+                    <label for="appCertificate">App Certificate (optional)</label>
+                    <input type="password" id="appCertificate" placeholder="For local token generation" autocomplete="off">
+                    <small class="small-text">Dev/testing only — stays in this browser</small>
+                </div>
+                <div class="input-group certificate-actions">
+                    <label>&nbsp;</label>
+                    <button type="button" id="generateTokenBtn" class="secondary-btn">Generate Token</button>
+                </div>
+            </div>
+
+            <div class="encryption-section" id="encryptionSection">
+                <label class="encryption-toggle-row">
+                    <input type="checkbox" id="enableEncryption">
+                    <span>Enable encryption</span>
+                </label>
+                <div class="controls encryption-fields" id="encryptionFields" hidden>
+                    <div class="input-group">
+                        <label for="encryptionMode">Encryption Mode</label>
+                        <select id="encryptionMode">
+                            <option value="aes-128-gcm">AES-128-GCM</option>
+                            <option value="aes-256-gcm">AES-256-GCM</option>
+                            <option value="aes-128-gcm2">AES-128-GCM2 (with salt)</option>
+                            <option value="aes-256-gcm2">AES-256-GCM2 (with salt)</option>
+                            <option value="aes-128-xts">AES-128-XTS</option>
+                            <option value="aes-256-xts">AES-256-XTS</option>
+                            <option value="aes-128-ecb">AES-128-ECB</option>
+                            <option value="sm4-128-ecb">SM4-128-ECB</option>
+                        </select>
+                    </div>
+                    <div class="input-group">
+                        <label for="encryptionSecret">Encryption Secret (hex)</label>
+                        <div class="input-with-button">
+                            <input type="text" id="encryptionSecret" placeholder="Hex secret" autocomplete="off">
+                            <button type="button" id="generateKeyBtn" class="secondary-btn" title="Generate random key">Generate Key</button>
+                        </div>
+                    </div>
+                    <div class="input-group" id="encryptionSaltGroup" hidden>
+                        <label for="encryptionSalt">Encryption Salt (base64)</label>
+                        <div class="input-with-button">
+                            <input type="text" id="encryptionSalt" placeholder="Base64 salt" autocomplete="off">
+                            <button type="button" id="generateSaltBtn" class="secondary-btn" title="Generate random salt">Generate Salt</button>
+                        </div>
+                    </div>
+                    <div class="input-group" id="encryptDataStreamGroup" hidden>
+                        <label class="encryption-toggle-row compact">
+                            <input type="checkbox" id="encryptDataStream">
+                            <span>Encrypt data stream</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls advanced-only" id="advancedControls" hidden>
                 <div class="input-group">
                     <label for="micSelect">Select Microphone</label>
                     <select id="micSelect"></select>
@@ -90,13 +147,11 @@
                 </div>
                 <div class="input-group">
                     <label for="videoProfile">Video Profile</label>
-                    <select id="videoProfile">
-                    </select>
+                    <select id="videoProfile"></select>
                 </div>
                 <div class="input-group">
                     <label for="audioProfile">Audio Profile</label>
-                    <select id="audioProfile">
-                    </select>
+                    <select id="audioProfile"></select>
                 </div>
                 <div class="input-group">
                     <label for="cloudProxy">Cloud Proxy</label>
@@ -224,15 +279,17 @@
                 <button id="leaveBtn" class="danger" disabled>Leave Channel</button>
                 <button id="muteMicBtn">Mute Mic</button>
                 <button id="muteCameraBtn">Mute Camera</button>
-                <button id="dualStreamBtn">Enable Dual Stream</button>
-                <button id="switchStreamBtn">Set to Low Quality</button>
-                <button id="virtualBgBtn">Toggle Virtual Background</button>
-                <button id="ainsBtn">Toggle AINS</button>
-                <button id="beautyBtn">Toggle Beauty</button>
-                <button id="watermarkBtn">Enable Watermark</button>
+                <span class="advanced-only-inline" id="advancedButtons">
+                    <button id="dualStreamBtn">Enable Dual Stream</button>
+                    <button id="switchStreamBtn">Set to Low Quality</button>
+                    <button id="virtualBgBtn">Toggle Virtual Background</button>
+                    <button id="ainsBtn">Toggle AINS</button>
+                    <button id="beautyBtn">Toggle Beauty</button>
+                    <button id="watermarkBtn">Enable Watermark</button>
+                </span>
             </div>
 
-            <div id="beautyControls" class="beauty-controls" style="display: none;">
+            <div id="beautyControls" class="beauty-controls advanced-only" style="display: none;">
                 <div class="input-group">
                     <label for="contrastLevel">Contrast Level</label>
                     <div class="slider-container">
@@ -270,7 +327,7 @@
                 </div>
             </div>
 
-            <div class="stats-overview">
+            <div class="stats-overview advanced-only" id="statsOverview" hidden>
                 <div id="overallStats" class="stats"></div>
                 <div class="graphs-container">
                     <div id="networkQualityChart"></div>
@@ -309,14 +366,14 @@
                     <small>Enable before joining call or it won't work!</small>
                 </div>
             </div>
-            <div id="svcControls" style="display: none;">
+            <div id="svcPopupControls" style="display: none;">
                 <div class="svc-option">
-                    <label for="spatialLayer">Spatial Layer (0-3)</label>
-                    <input type="number" id="spatialLayer" min="0" max="3" value="3">
+                    <label for="popupSpatialLayer">Spatial Layer (0-3)</label>
+                    <input type="number" id="popupSpatialLayer" min="0" max="3" value="3">
                 </div>
                 <div class="svc-option">
-                    <label for="temporalLayer">Temporal Layer (0-3)</label>
-                    <input type="number" id="temporalLayer" min="0" max="3" value="3">
+                    <label for="popupTemporalLayer">Temporal Layer (0-3)</label>
+                    <input type="number" id="popupTemporalLayer" min="0" max="3" value="3">
                 </div>
             </div>
         </div>
@@ -326,6 +383,7 @@
         </div>
     </div>
 
+    <script src="encryption.js"></script>
     <script src="app.js"></script>
     <script src="beauty.js"></script>
     <script src="watermark.js"></script>
@@ -342,4 +400,4 @@
         });
     </script>
 </body>
-</html> 
+</html>

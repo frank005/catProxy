@@ -27,7 +27,10 @@ var clientNetQuality2 = {uplink: 0, downlink: 0};
 
 // Add new variables for virtual background
 let lastVirtualBgCost = 0;
-let settingsToggleBtn;
+
+// Simple mode is the default; Advanced reveals proxy/devices/effects/charts.
+let isAdvancedMode = false;
+const CATPROXY_STORAGE_KEY = 'catProxyCredentials';
 
 // Add audio profiles configuration
 const audioProfiles = [{
@@ -312,6 +315,13 @@ async function initializeAgoraClient() {
     await client2.setClientRole("audience");
 
     setupEventHandlers();
+
+    if (window.CatEncryption) {
+        const ok = await window.CatEncryption.applyEncryptionToClients([client, client2]);
+        if (!ok) {
+            throw new Error('Encryption configuration failed');
+        }
+    }
 }
 
 // Set up event handlers
@@ -504,18 +514,123 @@ async function createLocalVideoTrack() {
 }
 */
 
+const TOKEN_EXPIRE_SECONDS = 3600;
+
+function getAppCertificate() {
+    const el = document.getElementById('appCertificate');
+    return el ? el.value.trim() : '';
+}
+
+function saveCredentialsToStorage() {
+    try {
+        localStorage.setItem(CATPROXY_STORAGE_KEY, JSON.stringify({
+            appId: appIdInput ? appIdInput.value.trim() : '',
+            appCertificate: getAppCertificate(),
+        }));
+    } catch (e) {
+        console.warn('Could not save credentials to localStorage:', e);
+    }
+}
+
+function loadCredentialsFromStorage() {
+    try {
+        const raw = localStorage.getItem(CATPROXY_STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (appIdInput && data.appId && !appIdInput.value) {
+            appIdInput.value = data.appId;
+        }
+        const certEl = document.getElementById('appCertificate');
+        if (certEl && data.appCertificate && !certEl.value) {
+            certEl.value = data.appCertificate;
+        }
+    } catch (e) {
+        console.warn('Could not load credentials from localStorage:', e);
+    }
+}
+
+async function generateRtcToken({ fillInput = true } = {}) {
+    const appId = appIdInput.value.trim();
+    const appCertificate = getAppCertificate();
+    const channelName = channelNameInput.value.trim();
+
+    if (!appId || !appCertificate || !channelName) {
+        showPopup('App ID, App Certificate, and Channel Name are required to generate a token');
+        return null;
+    }
+    if (typeof RtcTokenBuilder === 'undefined' || typeof RtcRole === 'undefined') {
+        showPopup('Token builder failed to load');
+        return null;
+    }
+
+    // Always build a uid=0 (wildcard) token so host + audience loopback can join
+    // with different UIDs under the same token.
+    try {
+        const token = await RtcTokenBuilder.buildTokenWithUid(
+            appId,
+            appCertificate,
+            channelName,
+            0,
+            RtcRole.PUBLISHER,
+            TOKEN_EXPIRE_SECONDS,
+            TOKEN_EXPIRE_SECONDS
+        );
+        if (fillInput && tokenInput) {
+            tokenInput.value = token;
+        }
+        saveCredentialsToStorage();
+        showPopup('Token generated (wildcard UID)');
+        return token;
+    } catch (error) {
+        console.error('Token generation failed:', error);
+        showPopup(`Token generation failed: ${error.message || error}`);
+        return null;
+    }
+}
+
+function setUiMode(advanced) {
+    isAdvancedMode = !!advanced;
+    const advancedControls = document.getElementById('advancedControls');
+    const advancedButtons = document.getElementById('advancedButtons');
+    const statsOverview = document.getElementById('statsOverview');
+    const simpleBtn = document.getElementById('simpleModeBtn');
+    const advancedBtn = document.getElementById('advancedModeBtn');
+
+    if (advancedControls) advancedControls.hidden = !isAdvancedMode;
+    if (advancedButtons) advancedButtons.hidden = !isAdvancedMode;
+    if (statsOverview) statsOverview.hidden = !isAdvancedMode;
+
+    document.body.classList.toggle('advanced-mode', isAdvancedMode);
+    document.body.classList.toggle('simple-mode', !isAdvancedMode);
+
+    if (simpleBtn) simpleBtn.classList.toggle('active', !isAdvancedMode);
+    if (advancedBtn) advancedBtn.classList.toggle('active', isAdvancedMode);
+}
+
 // Join channel
 async function joinChannel() {
     try {
-        const appId = appIdInput.value;
-        const token = tokenInput.value || null;
-        const channelName = channelNameInput.value;
-        const uid = userIdInput.value ? parseInt(userIdInput.value) : null;
+        const appId = appIdInput.value.trim();
+        let token = tokenInput.value.trim() || null;
+        const channelName = channelNameInput.value.trim();
+        let uid = userIdInput.value ? parseInt(userIdInput.value, 10) : null;
 
         if (!appId || !channelName) {
             showPopup("Please enter App ID and Channel Name");
             return;
         }
+        if (userIdInput.value && Number.isNaN(uid)) {
+            showPopup("User ID must be a number");
+            return;
+        }
+
+        // Auto-generate wildcard token when certificate is present and token is empty.
+        if (!token && getAppCertificate()) {
+            token = await generateRtcToken({ fillInput: true });
+            if (!token) return;
+        }
+
+        saveCredentialsToStorage();
 
         // Reset all graphs at the start of a new call
         if (networkData) networkData.removeRows(0, networkData.getNumberOfRows());
@@ -530,13 +645,13 @@ async function joinChannel() {
         await createLocalTracks();
 
         // Set region if selected
-        if (geoFenceSelect.value !== "GLOBAL") {
+        if (geoFenceSelect && geoFenceSelect.value !== "GLOBAL") {
             showPopup(`Setting region to ${geoFenceSelect.value}...`);
             AgoraRTC.setArea({areaCode: geoFenceSelect.value});
         }
 
         // Set proxy mode if selected
-        const proxyMode = parseInt(cloudProxySelect.value);
+        const proxyMode = cloudProxySelect ? parseInt(cloudProxySelect.value, 10) : 0;
         if (proxyMode > 0) {
             showPopup(`Starting proxy server in ${proxyMode === 3 ? 'UDP' : 'TCP'} mode...`);
             await client.startProxyServer(proxyMode);
@@ -570,7 +685,7 @@ async function joinChannel() {
         await client.join(appId, channelName, token, uid);
         await client.publish([localAudioTrack, localVideoTrack]);
 
-        // Join channel as audience
+        // Join channel as audience (SDK assigns a different UID for loopback subscribe)
         showPopup("Joining channel as audience...");
         await client2.join(appId, channelName, token, null);
         
@@ -656,7 +771,7 @@ async function leaveChannel() {
         }
 
         // Stop proxy server if enabled
-        const proxyMode = parseInt(cloudProxySelect.value);
+        const proxyMode = cloudProxySelect ? parseInt(cloudProxySelect.value, 10) : 0;
         if (proxyMode > 0) {
             showPopup("Stopping proxy server...");
             try {
@@ -761,6 +876,10 @@ async function leaveChannel() {
         }
         if (client2) {
             await client2.leave();
+        }
+
+        if (window.CatEncryption) {
+            await window.CatEncryption.clearEncryptionOnClients([client, client2]);
         }
         
         stopStatsMonitoring();
@@ -1455,13 +1574,6 @@ function updateStats(clientStats, clientStats2, localVideoStats, remoteVideoStat
     }
 }
 
-// Add settings toggle functionality
-function toggleSettings() {
-    const controls = document.querySelector('.controls');
-    controls.classList.toggle('hidden');
-    settingsToggleBtn.textContent = controls.classList.contains('hidden') ? 'Show Settings' : 'Hide Settings';
-}
-
 // Initialize everything after DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
         // Add GitHub link
@@ -1474,6 +1586,20 @@ document.addEventListener('DOMContentLoaded', () => {
             <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
         </svg>`;
         document.body.appendChild(githubLink);
+
+    loadCredentialsFromStorage();
+    setUiMode(false);
+    if (window.CatEncryption) window.CatEncryption.initEncryptionUi();
+
+    const simpleModeBtn = document.getElementById('simpleModeBtn');
+    const advancedModeBtn = document.getElementById('advancedModeBtn');
+    if (simpleModeBtn) simpleModeBtn.addEventListener('click', () => setUiMode(false));
+    if (advancedModeBtn) advancedModeBtn.addEventListener('click', () => setUiMode(true));
+
+    const generateTokenBtn = document.getElementById('generateTokenBtn');
+    if (generateTokenBtn) {
+        generateTokenBtn.addEventListener('click', () => generateRtcToken({ fillInput: true }));
+    }
     
     // Set default cat background for video containers
     if (localVideo) localVideo.innerHTML = '<div class="no-video"></div>';
@@ -1564,15 +1690,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Add settings toggle button
-    settingsToggleBtn = document.createElement('button');
-    settingsToggleBtn.className = 'settings-toggle';
-    settingsToggleBtn.textContent = 'Hide Settings';
-    settingsToggleBtn.addEventListener('click', toggleSettings);
-    document.body.appendChild(settingsToggleBtn);
-
     // Add video profile change handler
-    videoProfileSelect.addEventListener('change', async () => {
+    if (videoProfileSelect) videoProfileSelect.addEventListener('change', async () => {
         if (!localVideoTrack) {
             showPopup("No video track available");
             return;
@@ -1684,29 +1803,40 @@ document.addEventListener('DOMContentLoaded', () => {
     svcOverlay.addEventListener('click', closeSVCPopup);
 
     // Add enable SVC checkbox handler
-    enableSVCCheckbox.addEventListener('change', (e) => {
-        const svcControls = document.getElementById('svcControls');
-        svcControls.style.display = e.target.checked ? 'block' : 'none';
-        isSVCEnabled = e.target.checked;
-        
-        if (e.target.checked) {
-            showPopup("🎮 SVC enabled! Make sure to save before joining the call.");
-        } else {
-            showPopup("SVC disabled");
-        }
-    });
+    if (enableSVCCheckbox) {
+        enableSVCCheckbox.addEventListener('change', (e) => {
+            const svcControlsEl = document.getElementById('svcControls');
+            const svcPopupControls = document.getElementById('svcPopupControls');
+            if (svcControlsEl) svcControlsEl.style.display = e.target.checked ? 'block' : 'none';
+            if (svcPopupControls) svcPopupControls.style.display = e.target.checked ? 'block' : 'none';
+            isSVCEnabled = e.target.checked;
+
+            if (e.target.checked) {
+                showPopup("🎮 SVC enabled! Make sure to save before joining the call.");
+            } else {
+                showPopup("SVC disabled");
+            }
+        });
+    }
 
     // Add event listeners for SVC sliders
-    document.getElementById('spatialLayer').addEventListener('input', (e) => {
-        document.getElementById('spatialValue').textContent = e.target.value;
-    });
-
-    document.getElementById('temporalLayer').addEventListener('input', (e) => {
-        document.getElementById('temporalValue').textContent = e.target.value;
-    });
+    const spatialLayerEl = document.getElementById('spatialLayer');
+    const temporalLayerEl = document.getElementById('temporalLayer');
+    if (spatialLayerEl) {
+        spatialLayerEl.addEventListener('input', (e) => {
+            const spatialValue = document.getElementById('spatialValue');
+            if (spatialValue) spatialValue.textContent = e.target.value;
+        });
+    }
+    if (temporalLayerEl) {
+        temporalLayerEl.addEventListener('input', (e) => {
+            const temporalValue = document.getElementById('temporalValue');
+            if (temporalValue) temporalValue.textContent = e.target.value;
+        });
+    }
 
     // Add event listener for apply button
-    document.getElementById('applySVCBtn').addEventListener('click', updateSVCLayers);
+    if (applySVCBtn) applySVCBtn.addEventListener('click', updateSVCLayers);
 });
 
 // Add function to close SVC popup
@@ -1719,8 +1849,26 @@ function closeSVCPopup() {
 function saveSVCSettings() {
     isSVCEnabled = enableSVCCheckbox.checked;
     if (isSVCEnabled) {
-        currentSpatialLayer = parseInt(document.getElementById('spatialLayer').value);
-        currentTemporalLayer = parseInt(document.getElementById('temporalLayer').value);
+        const popupSpatial = document.getElementById('popupSpatialLayer');
+        const popupTemporal = document.getElementById('popupTemporalLayer');
+        const spatialEl = document.getElementById('spatialLayer');
+        const temporalEl = document.getElementById('temporalLayer');
+
+        currentSpatialLayer = parseInt(
+            (popupSpatial && popupSpatial.value) || (spatialEl && spatialEl.value) || '3',
+            10
+        );
+        currentTemporalLayer = parseInt(
+            (popupTemporal && popupTemporal.value) || (temporalEl && temporalEl.value) || '3',
+            10
+        );
+
+        if (spatialEl) spatialEl.value = currentSpatialLayer;
+        if (temporalEl) temporalEl.value = currentTemporalLayer;
+        const spatialValue = document.getElementById('spatialValue');
+        const temporalValue = document.getElementById('temporalValue');
+        if (spatialValue) spatialValue.textContent = String(currentSpatialLayer);
+        if (temporalValue) temporalValue.textContent = String(currentTemporalLayer);
         
         // Set SVC parameters immediately
         AgoraRTC.setParameter("SVC",["vp9"]);

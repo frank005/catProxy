@@ -509,25 +509,111 @@ body::before {
     color: #4b2e83;
 }
 
-.settings-toggle {
-    position: fixed;
-    top: 1rem;
-    right: 1rem;
-    z-index: 1001;
-    background: #4b2e83;
-    color: white;
-    border: none;
-    padding: 0.5rem 1rem;
-    border-radius: 4px;
-    cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+.mode-toggle {
+    display: inline-flex;
+    gap: 0;
+    border: 2px solid #4b2e83;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fff8f0;
 }
 
-.settings-toggle:hover {
+.mode-btn {
+    border: none;
+    background: transparent;
+    color: #4b2e83;
+    padding: 0.45rem 0.9rem;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.mode-btn.active {
+    background: #4b2e83;
+    color: #fff;
+}
+
+.mode-btn:not(.active):hover {
+    background: rgba(75, 46, 131, 0.12);
+}
+
+.encryption-section {
+    margin-bottom: 20px;
+    padding: 14px 18px;
+    background: #ffe4c4;
+    border-radius: 8px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+}
+
+.encryption-toggle-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: #4b2e83;
+    cursor: pointer;
+    user-select: none;
+}
+
+.encryption-toggle-row.compact {
+    font-weight: 500;
+    margin-top: 8px;
+}
+
+.encryption-fields {
+    margin-top: 14px;
+    margin-bottom: 0;
+}
+
+.encryption-fields[hidden],
+.advanced-only[hidden],
+#advancedButtons[hidden],
+#statsOverview[hidden] {
+    display: none !important;
+}
+
+.input-with-button {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.input-with-button input {
+    flex: 1;
+}
+
+.secondary-btn {
+    white-space: nowrap;
+    background: #4b2e83;
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.secondary-btn:hover {
     background: #6b4ea3;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+}
+
+.certificate-actions {
+    justify-content: flex-end;
+}
+
+.advanced-only-inline {
+    display: contents;
+}
+
+body.simple-mode .advanced-only-inline[hidden] {
+    display: none !important;
+}
+
+.small-text {
+    display: block;
+    margin-top: 4px;
+    color: #666;
+    font-size: 12px;
 }
 
 .svc-options {

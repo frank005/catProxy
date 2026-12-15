@@ -1,109 +1,57 @@
 # Cat Cloud Proxy
 
-A modern web-based video conferencing application built with Agora RTC SDK, featuring cloud proxy capabilities, virtual backgrounds, and real-time performance monitoring.
+A modern web-based Agora RTC demo focused on cloud proxy, with a **Simple mode** for quick joins and optional media encryption + local token generation.
+
+## Modes
+
+- **Simple (default):** App ID, Token, Channel Name, User ID, optional App Certificate, Join/Leave, mute controls, and an opt-in encryption checkbox.
+- **Advanced:** Devices, profiles, cloud proxy, geo-fence, virtual background, AINS, beauty, watermark, dual stream, SVC, and charts.
+
+## Optional App Certificate / tokens
+
+Paste an App Certificate and click **Generate Token** (or leave Token empty and Join — it auto-generates). Tokens are built client-side with AccessToken2 (wildcard UID `0` so host + audience loopback both work). Credentials can be remembered in `localStorage` for this browser only — for **dev/testing**, not production secret storage.
+
+## Optional encryption
+
+Encryption is **off by default**. Check **Enable encryption** to reveal mode / secret / salt fields (ported from the octopiencryption demo). Config is applied with `setEncryptionConfig` on both clients before join and cleared on leave.
 
 ## Features
 
-- 🎥 High-quality video conferencing
-- 🎤 Audio and video controls
-- 🌐 Cloud proxy support (UDP/TCP)
-- 🌍 Geo-fencing capabilities
-- 🎨 Virtual background support
-- 🎯 AI Noise Suppression (AINS)
-- 📊 Real-time performance monitoring
-- 📈 Network quality and FPS charts
-- 🔄 Dual stream support
-- 📱 Responsive design
+- Simple / Advanced UI toggle
+- Optional client-side RTC token generation
+- Optional media encryption (AES-GCM / GCM2 / XTS / ECB / SM4)
+- Cloud proxy (UDP/TCP)
+- Geo-fencing
+- Virtual background, AINS, beauty, watermark
+- Dual stream + real-time charts (Advanced)
+- Responsive layout
 
 ## Prerequisites
 
-- Modern web browser with WebRTC support
-- Agora account and App ID
+- Modern browser with WebRTC (HTTPS or localhost for token crypto)
+- Agora App ID (and App Certificate if the project requires tokens)
 - Microphone and camera (optional)
-
-## Installation
-
-1. Clone the repository:
-```bash
-git clone https://github.com/yourusername/catProxy.git
-cd catProxy
-```
-
-2. Open `index.html` in your web browser or serve it using a local web server.
-
-## Configuration
-
-1. Get your Agora App ID from the [Agora Console](https://console.agora.io/)
-2. Enter your App ID in the application
-3. (Optional) Enter a token if you have enabled token authentication
-4. Enter a channel name to join
-5. (Optional) Enter a user ID
 
 ## Usage
 
-1. **Join a Channel**
-   - Enter your App ID and channel name
-   - Click "Join Channel"
+1. Open `index.html` (or serve the folder).
+2. In Simple mode, enter App ID + channel name.
+3. Optionally enter a token, or an App Certificate to generate one.
+4. Optionally enable encryption and generate a key/salt.
+5. Click **Join Channel**.
+6. Switch to **Advanced** for proxy, devices, effects, and charts.
 
-2. **Device Selection**
-   - Select your preferred microphone and camera
-   - Choose video quality profile
+## Secret SVC controls
 
-3. **Cloud Proxy Settings**
-   - Enable/disable cloud proxy
-   - Select proxy mode (UDP/TCP)
-   - Choose geo-fencing region
+Triple-click the logo to open SVC settings (enable before join).
 
-4. **Additional Features**
-   - Toggle microphone/camera
-   - Enable/disable virtual background
-   - Toggle AI noise suppression
-   - Enable/disable dual stream
-   - Switch between streams
+## Dependencies
 
-5. **Monitoring**
-   - View real-time network quality
-   - Monitor FPS and bitrate
-   - Track connection statistics
-
-## Technical Details
-
-### Video Profiles
-- 360p (640x360)
-- 480p (848x480)
-- 720p (1280x720)
-- 1080p (1920x1080)
-
-### Supported Regions
-- Global
-- Africa
-- Asia
-- China
-- Europe
-- Hong Kong & Macau
-- India
-- Japan
-- Korea
-- North America
-- Oceania
-- South America
-- United States
-
-### Dependencies
 - AgoraRTC SDK
 - Google Charts
-- Agora Virtual Background Extension
-- Agora AI Denoiser Extension
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+- Agora Virtual Background / AI Denoiser / Beauty / Watermark extensions
+- Local token libs: `js/pako.min.js`, `js/AccessToken2.js`, `js/RtcTokenBuilder2.js`
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- [Agora.io](https://www.agora.io/) for providing the RTC SDK
-- Google Charts for visualization capabilities 
+MIT
