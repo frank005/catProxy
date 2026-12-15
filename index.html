@@ -85,21 +85,20 @@
                 </div>
                 <div class="input-group">
                     <label for="appCertificate">App Certificate (optional)</label>
-                    <input type="password" id="appCertificate" placeholder="For local token generation" autocomplete="off">
+                    <div class="input-with-button">
+                        <input type="password" id="appCertificate" placeholder="For local token generation" autocomplete="off">
+                        <button type="button" id="generateTokenBtn">Generate Token</button>
+                    </div>
                     <small class="small-text">Dev/testing only — stays in this browser</small>
-                </div>
-                <div class="input-group certificate-actions">
-                    <label>&nbsp;</label>
-                    <button type="button" id="generateTokenBtn" class="secondary-btn">Generate Token</button>
                 </div>
             </div>
 
             <div class="encryption-section" id="encryptionSection">
-                <label class="encryption-toggle-row">
+                <label class="encryption-toggle-row" for="enableEncryption">
                     <input type="checkbox" id="enableEncryption">
                     <span>Enable encryption</span>
                 </label>
-                <div class="controls encryption-fields" id="encryptionFields" hidden>
+                <div class="encryption-fields" id="encryptionFields" hidden>
                     <div class="input-group">
                         <label for="encryptionMode">Encryption Mode</label>
                         <select id="encryptionMode">
@@ -117,18 +116,18 @@
                         <label for="encryptionSecret">Encryption Secret (hex)</label>
                         <div class="input-with-button">
                             <input type="text" id="encryptionSecret" placeholder="Hex secret" autocomplete="off">
-                            <button type="button" id="generateKeyBtn" class="secondary-btn" title="Generate random key">Generate Key</button>
+                            <button type="button" id="generateKeyBtn" title="Generate random key">Generate Key</button>
                         </div>
                     </div>
                     <div class="input-group" id="encryptionSaltGroup" hidden>
                         <label for="encryptionSalt">Encryption Salt (base64)</label>
                         <div class="input-with-button">
                             <input type="text" id="encryptionSalt" placeholder="Base64 salt" autocomplete="off">
-                            <button type="button" id="generateSaltBtn" class="secondary-btn" title="Generate random salt">Generate Salt</button>
+                            <button type="button" id="generateSaltBtn" title="Generate random salt">Generate Salt</button>
                         </div>
                     </div>
-                    <div class="input-group" id="encryptDataStreamGroup" hidden>
-                        <label class="encryption-toggle-row compact">
+                    <div class="input-group encryption-checkbox-group" id="encryptDataStreamGroup" hidden>
+                        <label class="plain-label" for="encryptDataStream">
                             <input type="checkbox" id="encryptDataStream">
                             <span>Encrypt data stream</span>
                         </label>
