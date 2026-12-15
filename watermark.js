@@ -150,8 +150,8 @@ function updateWatermarkSourceUI() {
   const source = document.getElementById('watermarkSource')?.value || 'url';
   const urlG = document.getElementById('watermarkUrlGroup');
   const domG = document.getElementById('watermarkDomGroup');
-  if (urlG) urlG.style.display = source === 'url' ? 'block' : 'none';
-  if (domG) domG.style.display = source === 'dom' ? 'block' : 'none';
+  if (urlG) urlG.style.display = source === 'url' ? 'flex' : 'none';
+  if (domG) domG.style.display = source === 'dom' ? 'flex' : 'none';
 }
 
 async function disableWatermark() {

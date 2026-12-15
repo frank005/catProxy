@@ -757,7 +757,7 @@ body.simple-mode .advanced-only-inline[hidden] {
 }
 
 /* Add a fun animation for the SVC controls appearance */
-.input-group[style*="display: block"] {
+#svcControls[style*="display: block"] {
     animation: popIn 0.3s ease-out;
 }
 
