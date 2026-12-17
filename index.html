@@ -3,202 +3,206 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cat Proxy</title>
+    <link rel="icon" href="assets/kitten.svg">
+    <title>CatProxy</title>
     <link rel="stylesheet" href="styles.css">
-    <script src="https://download.agora.io/sdk/release/AgoraRTC_N.js"></script>
-    <script src="https://www.gstatic.com/charts/loader.js"></script>
-    <script src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/vb-2-1-0/agora-extension-virtual-background.js"></script>
-    <script src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/aidenoiser/index.js"></script>
-    <script src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/agora-beauty/agora-extension-beauty.js"></script>
-    <script src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/watermark/index.js"></script>
-    <script type="text/javascript" src="https://unpkg.com/default-passive-events"></script>
-    <style>
-        .beauty-controls {
-            margin-top: 10px;
-            padding: 10px;
-            background-color: #ff69b4;
-            border-radius: 5px;
-            display: flex;
-            flex-direction: row;
-            flex-wrap: nowrap;
-            justify-content: space-between;
-            align-items: center;
-            gap: 10px;
-            max-width: 800px;
-        }
-        .beauty-controls .input-group {
-            flex: 1;
-            min-width: 0;
-            margin: 0 5px;
-        }
-        .beauty-controls .input-group label {
-            color: white;
-            font-size: 12px;
-            margin-bottom: 2px;
-            display: block;
-        }
-        .beauty-controls input[type="range"] {
-            width: 100%;
-            max-width: 150px;
-        }
-        .beauty-controls .slider-container span {
-            color: white;
-            font-size: 12px;
-            min-width: 30px;
-            text-align: right;
-        }
-    </style>
+    <script src="studio.js" defer></script>
+    <script defer src="https://download.agora.io/sdk/release/AgoraRTC_N.js"></script>
+    <script defer src="https://www.gstatic.com/charts/loader.js"></script>
+    <script defer src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/vb-2-1-0/agora-extension-virtual-background.js"></script>
+    <script defer src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/aidenoiser/index.js"></script>
+    <script defer src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/agora-beauty/agora-extension-beauty.js"></script>
+    <script defer src="https://agora-packages.s3.us-west-2.amazonaws.com/ext/watermark/index.js"></script>
+    <script defer src="app.js"></script>
+    <script defer src="beauty.js"></script>
+    <script defer src="watermark.js"></script>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <div class="logo">
-                <img src="https://external-preview.redd.it/psbattle-this-silly-cat-v0-wBI0MzDN_yfD5jdY7ySASwg3KecJGGLa749_jiG5dVs.jpg?width=640&crop=smart&auto=webp&s=bc20d15296fadb878300018f1ec9cf8ddc8c1899" alt="Cat Logo">
-                <h1>Cat Proxy Demo</h1>
+    <header>
+        <div class="wrap topbar">
+            <button class="logo" data-page="studio" aria-label="CatProxy studio"><img src="assets/kitten.svg" alt=""><span>Cat<span>Proxy</span></span></button>
+            <nav aria-label="Workspace">
+                <button data-page="studio" aria-current="page"><i data-icon="camera"></i>Studio</button>
+                <button data-page="analytics"><i data-icon="chart"></i>Analytics</button>
+                <button data-dialog="settings"><i data-icon="settings"></i>Settings</button>
+            </nav>
+            <div class="connection">
+                <span id="status" role="status">Disconnected</span>
+                <a href="https://github.com/frank005/catProxy" target="_blank" rel="noopener noreferrer" aria-label="CatProxy on GitHub" title="GitHub"><svg viewBox="0 0 16 16" version="1.1" aria-hidden="true">
+            <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
+        </svg></a>
             </div>
-            <!--<div class="invite-link">
-                <input type="text" id="inviteLink" readonly>
-                <button onclick="copyInviteLink()">Copy Link</button>
-            </div>-->
-        </header>
-
-        <main>
-            <div class="controls">
+        </div>
+    </header>
+    <main class="wrap">
+        <section id="studio" aria-label="Studio">
+            <div id="stage">
+                <div class="scene">
+                    <span class="stars" aria-hidden="true"></span>
+                    <span class="meteor" aria-hidden="true"></span>
+                    <div class="disco" aria-hidden="true">
+                        <span class="ball"></span>
+                        <span class="spotlight"></span><span class="spotlight"></span>
+                        <div class="confetti"></div>
+                    </div>
+                    <div class="saucer" aria-hidden="true">
+                        <img src="assets/kitten.svg" alt="">
+                        <svg viewBox="0 0 38 23" shape-rendering="crispEdges">
+                            <path fill="#aff5ff" fill-opacity=".22" stroke="#b6faff" d="M9 15V8h2V5h3V3h10v2h3v3h2v7Z"/>
+                            <path fill="#30214d" d="M1 14h5v-2h26v2h5v4h-6v2h-5v2H12v-2H7v-2H1z"/>
+                            <path fill="#b69afa" d="M3 15h5v-2h22v2h5v2H3z"/>
+                            <path fill="#78ffea" d="M5 15h4v2H5zm12 0h4v2h-4zm12 0h4v2h-4zm-16 4h12v2H13z"/>
+                            <path fill="#ff91d8" d="M11 15h4v2h-4zm12 0h4v2h-4z"/>
+                        </svg>
+                    </div>
+                    <button class="buddy ginger" aria-label="Pet Marmalade"></button>
+                    <button class="buddy snow" aria-label="Pet Mochi"></button>
+                    <button id="cat" aria-label="Wake the cat" aria-pressed="false">
+                        <svg class="shades" viewBox="0 0 48 12" preserveAspectRatio="none" aria-hidden="true" shape-rendering="crispEdges">
+                            <path fill="#110e24" d="M0 0h48v3h-3v6h-3v3H30V9h-3V5h-6v4h-3v3H6V9H3V3H0Z"/>
+                            <path fill="#fff" d="M6 2h3v3H6zm3 3h3v3H9zm3-3h3v3h-3zm18 0h3v3h-3zm3 3h3v3h-3zm3-3h3v3h-3z"/>
+                        </svg>
+                        <svg class="zzz" aria-hidden="true" viewBox="0 0 39 33" fill="currentColor">
+                            <path id="z" transform="translate(30 0)" d="M0 0h9v3H7v2H5v2H3v1h6v2H0V7h2V5h2V3h2V2H0Z"/>
+                            <use href="#z" transform="translate(-9 11) scale(.76)"/><use href="#z" transform="translate(-17 23) scale(.58)"/>
+                        </svg>
+                        <svg class="heart" aria-hidden="true" viewBox="0 0 11 9"><path fill="#ff94bb" d="M1 0h3v1h1v1h1V1h1V0h3v1h1v3h-1v1H9v1H8v1H7v1H6v1H5V8H4V7H3V6H2V5H1V4H0V1h1Z"/></svg>
+                    </button>
+                    <span id="catLine" role="status" hidden></span>
+                </div>
+                <button id="catnip" aria-pressed="false" title="Toggle rooftop disco">
+                    <svg viewBox="0 0 20 16" aria-hidden="true" shape-rendering="crispEdges">
+                        <path fill="currentColor" d="M0 4h2v2h2v1h1V5h2V3h8v2h3v2h2v3h-2v2h-3v2H7v-2H5v-2H4v1H2v2H0Z"/>
+                        <path fill="#37205a" d="M14 6h2v2h-2zM8 5h2v7H8z"/>
+                    </svg>
+                    <span>Catnip</span>
+                </button>
+                <div id="localVideo"></div>
+                <span class="preview-label" id="localLabel">Local preview</span>
+                <span class="feed-info" id="sendInfo"></span>
+                <button id="startCamera" hidden><i data-icon="camera"></i>Turn on camera</button>
+                <button type="button" class="icon-button" id="expand" aria-label="Expand preview" title="Expand preview"><i data-icon="expand"></i></button>
+                <div class="dock">
+                    <div class="device">
+                        <button type="button" class="icon-button" id="muteMicBtn" aria-label="Turn on microphone" title="Turn on microphone"><i data-icon="micOff"></i></button>
+                        <button class="device-menu" data-dialog="settings" data-focus="micSelect" aria-label="Microphone settings"><i data-icon="up"></i></button>
+                    </div>
+                    <div class="device">
+                        <button type="button" class="icon-button" id="muteCameraBtn" aria-label="Turn on camera" title="Turn on camera"><i data-icon="cameraOff"></i></button>
+                        <button class="device-menu" data-dialog="settings" data-focus="cameraSelect" aria-label="Camera settings"><i data-icon="up"></i></button>
+                    </div>
+                    <button class="effects-btn" data-dialog="effects"><i data-icon="sparkles"></i>Effects</button>
+                </div>
+            </div>
+            <form id="setup" class="panel" autocomplete="off">
+                <h1><i data-icon="radio"></i>Channel setup<span class="trail" aria-hidden="true"><i data-icon="paw"></i><i data-icon="paw"></i><i data-icon="paw"></i></span></h1>
                 <div class="input-group">
-                    <label for="appId">APP ID</label>
-                    <input type="text" id="appId" placeholder="Enter your APP ID">
+                    <label for="appId">App ID</label>
+                    <div class="field"><i data-icon="key"></i><input id="appId" placeholder="Enter your App ID" required spellcheck="false"></div>
                 </div>
                 <div class="input-group">
-                    <label for="token">Token (optional)</label>
-                    <input type="text" id="token" placeholder="Enter token">
+                    <label for="channelName">Channel name</label>
+                    <div class="field"><i data-icon="hash"></i><input id="channelName" placeholder="Enter channel name" required spellcheck="false"></div>
                 </div>
                 <div class="input-group">
-                    <label for="channelName">Channel Name</label>
-                    <input type="text" id="channelName" placeholder="Enter channel name">
+                    <label for="token">Token <small>(optional)</small></label>
+                    <div class="field"><i data-icon="lock"></i><input id="token" placeholder="Enter token" type="password" autocomplete="off"><button type="button" class="icon-button" id="reveal" aria-label="Show token" title="Show token"><i data-icon="eye"></i></button></div>
                 </div>
                 <div class="input-group">
-                    <label for="userId">User ID (optional)</label>
-                    <input type="text" id="userId" placeholder="Enter user ID">
+                    <label for="userId">User ID <small>(optional)</small></label>
+                    <div class="field"><i data-icon="user"></i><input id="userId" placeholder="Auto-assigned" inputmode="numeric" pattern="[0-9]+" title="Numeric user ID"></div>
                 </div>
-                <div class="input-group">
-                    <label for="micSelect">Select Microphone</label>
-                    <select id="micSelect"></select>
-                </div>
-                <div class="input-group">
-                    <label for="cameraSelect">Select Camera</label>
-                    <select id="cameraSelect"></select>
-                </div>
-                <div class="input-group">
-                    <label for="videoProfile">Video Profile</label>
-                    <select id="videoProfile">
-                    </select>
-                </div>
-                <div class="input-group">
-                    <label for="audioProfile">Audio Profile</label>
-                    <select id="audioProfile">
-                    </select>
-                </div>
-                <div class="input-group">
-                    <label for="cloudProxy">Cloud Proxy</label>
-                    <select id="cloudProxy">
-                        <option value="disabled">Disabled</option>
-                        <option value="enabled">Enabled</option>
-                    </select>
-                </div>
-                <div class="input-group">
-                    <label for="geoFence">Geo-Fence</label>
-                    <select id="geoFence">
-                        <option value="global">Global</option>
-                        <option value="us">United States</option>
-                        <option value="eu">Europe</option>
-                        <option value="asia">Asia</option>
-                        <option value="china">China</option>
-                        <option value="india">India</option>
-                        <option value="japan">Japan</option>
-                        <option value="korea">Korea</option>
-                        <option value="oceania">Oceania</option>
-                        <option value="south_america">South America</option>
-                        <option value="africa">Africa</option>
-                        <option value="hong_kong">Hong Kong & Macau</option>
-                    </select>
-                </div>
-                <div class="input-group">
-                    <label for="virtualBgType">Virtual Background Type</label>
-                    <select id="virtualBgType">
-                        <option value="img">Image</option>
-                        <option value="color">Color</option>
-                        <option value="blur">Blur</option>
-                        <option value="video">Video</option>
-                        <option value="none">None</option>
-                    </select>
-                </div>
-                <div class="input-group" id="virtualBgColorGroup" style="display: none;">
-                    <label for="virtualBgColor">Background Color</label>
-                    <div class="color-picker-container">
-                        <input type="color" id="virtualBgColor" value="#4b2e83">
-                        <span id="colorValue">#4b2e83</span>
+                <div class="pair">
+                    <div class="input-group">
+                        <label for="cloudProxy">Cloud proxy</label>
+                        <div class="field"><i data-icon="cloud"></i><select id="cloudProxy"><option value="0">Disabled</option></select></div>
+                    </div>
+                    <div class="input-group">
+                        <label for="geoFence">Region</label>
+                        <div class="field"><i data-icon="globe"></i><select id="geoFence"><option value="GLOBAL">Global</option></select></div>
                     </div>
                 </div>
-                <div class="input-group" id="virtualBgImgGroup">
-                    <label for="virtualBgImgUrl">Image URL</label>
-                    <input type="text" id="virtualBgImgUrl" placeholder="Enter image URL" value="https://static6.depositphotos.com/1005348/610/i/450/depositphotos_6100822-stock-photo-yawning-cat.jpg">
-                    <small class="small-text">Note: Image must be from a CORS-enabled source</small>
-                </div>
-                <div class="input-group" id="virtualBgVideoGroup" style="display: none;">
-                    <label for="virtualBgVideoUrl">Video URL</label>
-                    <input type="text" id="virtualBgVideoUrl" placeholder="Enter video URL" value="https://cdn.pixabay.com/video/2016/05/11/3092-166221773_large.mp4">
-                    <small class="small-text">Note: Video must be from a CORS-enabled source</small>
-                </div>
-                <div class="input-group" id="virtualBgBlurGroup" style="display: none;">
-                    <label for="virtualBgBlur">Blur Level</label>
-                    <div class="slider-container">
-                        <input type="range" id="virtualBgBlur" min="1" max="3" step="1" value="2">
-                        <span id="blurValue">Medium</span>
+                <button id="joinBtn" class="primary" type="submit"><i data-icon="paw"></i><span>Join channel</span></button>
+            </form>
+            <div id="peers" hidden></div>
+            <template id="peerTemplate">
+                <section class="feed">
+                    <span class="preview-label"></span>
+                    <span class="feed-info"></span>
+                    <div class="picture">
+                        <div class="waiting"><img src="assets/kitten.svg" alt="">Camera off</div>
+                        <div class="player"></div>
                     </div>
-                </div>
-                <div class="input-group" id="watermarkSourceGroup">
-                    <label for="watermarkSource">Watermark Source</label>
-                    <select id="watermarkSource">
-                        <option value="url">Image URL</option>
-                        <option value="dom">DOM &lt;img&gt; id</option>
-                    </select>
-                </div>
-                <div class="input-group" id="watermarkUrlGroup">
-                    <label for="watermarkUrl">Watermark URL</label>
-                    <input type="text" id="watermarkUrl" value="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f431.png">
-                </div>
-                <div class="input-group" id="watermarkDomGroup" style="display:none;">
-                    <label for="watermarkImgId">Watermark DOM image id</label>
-                    <input type="text" id="watermarkImgId" value="watermarkDomImg">
-                </div>
-                <div class="input-group" id="watermarkLayoutGroup">
-                    <label for="watermarkLayoutMode">Watermark Layout</label>
-                    <select id="watermarkLayoutMode">
-                        <option value="manual">Manual</option>
-                        <option value="top-left">Top Left</option>
-                        <option value="top-right">Top Right</option>
-                        <option value="bottom-left">Bottom Left</option>
-                        <option value="bottom-right" selected>Bottom Right</option>
-                    </select>
-                </div>
-                <div class="input-group" id="watermarkPosGroup">
-                    <label>Position / Margin</label>
-                    <div class="slider-container">
-                        <input type="number" id="watermarkX" value="10" style="max-width:80px;" title="x or margin x">
-                        <input type="number" id="watermarkY" value="10" style="max-width:80px;" title="y or margin y">
+                </section>
+            </template>
+            <section id="live" hidden>
+                <section class="feed" id="returnTile">
+                    <span class="preview-label">Received · Your return</span>
+                    <span class="feed-info" id="receiveInfo"></span>
+                    <div class="picture">
+                        <div class="waiting"><img src="assets/purr.png" alt=""><span id="waitingLabel">Waiting for video</span></div>
+                        <div class="player" id="remoteVideo"></div>
                     </div>
-                </div>
-                <div class="input-group" id="watermarkSizeGroup">
-                    <label>Size / Opacity</label>
-                    <div class="slider-container">
-                        <input type="number" id="watermarkW" value="100" placeholder="w" style="max-width:70px;">
-                        <input type="number" id="watermarkH" value="50" placeholder="h" style="max-width:70px;">
-                        <input type="number" id="watermarkAlpha" value="0.8" min="0" max="1" step="0.05" style="max-width:70px;">
+                </section>
+                <div class="panel" id="callbar">
+                    <div class="channel">
+                        <h2><i data-icon="radio"></i><span id="liveName"></span></h2>
+                        <div class="stream-actions"><button id="dualStreamBtn">Enable Dual Stream</button><button id="switchStreamBtn">Set to Low Quality</button></div>
                     </div>
+                    <div id="callDock"></div>
+                    <button id="leaveBtn" disabled><i data-icon="leave"></i>Leave channel</button>
                 </div>
-                <img id="watermarkDomImg" crossorigin="anonymous" src="https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/1f431.png" alt="" width="100" height="50" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+            </section>
+        </section>
+        <section class="panel summary" aria-label="Session stats">
+            <span class="peek" aria-hidden="true"><img src="assets/kitten.svg" alt=""></span>
+            <div class="summary-title">
+                <h2><i data-icon="pulse"></i>Session stats</h2>
+                <button id="viewStats" data-page="analytics"><span>View analytics</span><i data-icon="arrow"></i></button>
+            </div>
+            <dl>
+                <div><dt><i data-icon="clock"></i>Duration</dt><dd><span id="duration">00:00:00</span> </dd></div>
+                <div><dt><i data-icon="upload"></i>Send bitrate</dt><dd><span id="bitrate">—</span> Mbps</dd></div>
+                <div><dt><i data-icon="film"></i>Frame rate</dt><dd><span id="fps">—</span> fps</dd></div>
+                <div><dt><i data-icon="signal"></i>Latency</dt><dd><span id="latency">—</span> ms</dd></div>
+                <div><dt><i data-icon="box"></i>Packet loss</dt><dd><span id="loss">—</span> %</dd></div>
+            </dl>
+        </section>
+        <section id="analytics" hidden aria-label="Analytics">
+            <div class="panel" id="idleStats">
+                <img src="assets/nap.png" alt="">
+                <h2>No active session</h2>
+                <p>Join a channel in Studio to track bandwidth, frame rate, resolution and background effects.</p>
+            </div>
+            <div class="panel" id="overallStats" hidden></div>
+            <div class="graphs-container" hidden>
+                <div id="networkQualityChart"></div>
+                <div id="fpsChart"></div>
+                <div id="virtualBgCostChart"></div>
+                <div id="resolutionChart"></div>
+            </div>
+            <div class="pair" id="videoStats" hidden>
+                <div class="panel"><h2>Local video</h2><div id="localVideoStats"></div></div>
+                <div class="panel"><h2>Return video</h2><div id="remoteVideoStats"></div></div>
+            </div>
+        </section>
+    </main>
+    <dialog id="settings" aria-labelledby="settingsTitle">
+        <div class="dialog-head"><h2 id="settingsTitle"><i data-icon="settings"></i>Settings</h2><button class="icon-button" type="button" aria-label="Close" data-close><i data-icon="close"></i></button></div>
+        <div class="dialog-body">
+            <h3>Devices</h3>
+            <label>Microphone<select id="micSelect"><option value="">Default microphone</option></select></label>
+            <label>Camera<select id="cameraSelect"><option value="">Default camera</option></select></label>
+            <small>Turn on a device in Studio to allow access and see its name.</small>
+            <h3>Stream quality</h3>
+            <div class="pair">
+                <label>Video profile<select id="videoProfile"></select></label>
+                <label>Audio profile<select id="audioProfile"></select></label>
+            </div>
+            <label class="check"><input type="checkbox" id="enableSVC">Scalable video coding (VP9)</label>
+            <small>Choose SVC before starting the camera or joining a channel. SVC replaces dual streaming.</small>
                 <div class="input-group" id="svcControls" style="display: none;">
-                    <label>SVC Controls</label>
+
                     <div class="svc-options">
                         <div class="svc-option">
                             <label for="spatialLayer">Spatial</label>
@@ -214,24 +218,18 @@
                                 <span id="temporalValue">3</span>
                             </div>
                         </div>
-                        <button id="applySVCBtn">Apply SVC Settings</button>
+                        <button id="applySVCBtn">Apply layers</button>
                     </div>
                 </div>
-            </div>
 
-            <div class="button-group">
-                <button id="joinBtn" class="primary">Join Channel</button>
-                <button id="leaveBtn" class="danger" disabled>Leave Channel</button>
-                <button id="muteMicBtn">Mute Mic</button>
-                <button id="muteCameraBtn">Mute Camera</button>
-                <button id="dualStreamBtn">Enable Dual Stream</button>
-                <button id="switchStreamBtn">Set to Low Quality</button>
-                <button id="virtualBgBtn">Toggle Virtual Background</button>
-                <button id="ainsBtn">Toggle AINS</button>
-                <button id="beautyBtn">Toggle Beauty</button>
-                <button id="watermarkBtn">Enable Watermark</button>
-            </div>
-
+        </div>
+        <button class="primary" data-close>Done</button>
+    </dialog>
+    <dialog id="effects" aria-labelledby="effectsTitle">
+        <div class="dialog-head"><h2 id="effectsTitle"><i data-icon="sparkles"></i>Effects</h2><button class="icon-button" type="button" aria-label="Close" data-close><i data-icon="close"></i></button></div>
+        <div class="dialog-body">
+            <small id="effectHelp">Turn on your camera or microphone to enable its effects.</small>
+            <div class="pair"><button id="ainsBtn" disabled>Enable AINS</button><button id="beautyBtn" disabled>Enable Beauty</button></div>
             <div id="beautyControls" class="beauty-controls" style="display: none;">
                 <div class="input-group">
                     <label for="contrastLevel">Contrast Level</label>
@@ -270,76 +268,92 @@
                 </div>
             </div>
 
-            <div class="stats-overview">
-                <div id="overallStats" class="stats"></div>
-                <div class="graphs-container">
-                    <div id="networkQualityChart"></div>
-                    <div id="fpsChart"></div>
-                    <div id="virtualBgCostChart"></div>
-                    <div id="resolutionChart"></div>
+            <details open><summary>Virtual background</summary>
+                <div class="input-group">
+                    <label for="virtualBgType">Virtual Background Type</label>
+                    <select id="virtualBgType">
+                        <option value="img">Image</option>
+                        <option value="color">Color</option>
+                        <option value="blur">Blur</option>
+                        <option value="video">Video</option>
+                        <option value="none">None</option>
+                    </select>
                 </div>
-            </div>
-
-            <div class="video-container">
-                <div class="video-wrapper">
-                    <div class="video-box">
-                        <div id="localVideo"></div>
-                        <div id="localVideoStats" class="video-overlay-stats"></div>
+                <div class="input-group" id="virtualBgColorGroup" style="display: none;">
+                    <label for="virtualBgColor">Background Color</label>
+                    <div class="color-picker-container">
+                        <input type="color" id="virtualBgColor" value="#4b2e83">
+                        <span id="colorValue">#4b2e83</span>
                     </div>
                 </div>
-                <div class="video-wrapper">
-                    <div class="video-box">
-                        <div id="remoteVideo"></div>
-                        <div id="remoteVideoStats" class="video-overlay-stats"></div>
+                <div class="input-group" id="virtualBgImgGroup">
+                    <label for="virtualBgImgUrl">Image URL</label>
+                    <input type="text" id="virtualBgImgUrl" placeholder="Enter image URL" value="assets/rooftop.png">
+                    <small class="small-text">Note: Image must be from a CORS-enabled source</small>
+                </div>
+                <div class="input-group" id="virtualBgVideoGroup" style="display: none;">
+                    <label for="virtualBgVideoUrl">Video URL</label>
+                    <input type="text" id="virtualBgVideoUrl" placeholder="Enter video URL" value="https://cdn.pixabay.com/video/2016/05/11/3092-166221773_large.mp4">
+                    <small class="small-text">Note: Video must be from a CORS-enabled source</small>
+                </div>
+                <div class="input-group" id="virtualBgBlurGroup" style="display: none;">
+                    <label for="virtualBgBlur">Blur Level</label>
+                    <div class="slider-container">
+                        <input type="range" id="virtualBgBlur" min="1" max="3" step="1" value="2">
+                        <span id="blurValue">Medium</span>
                     </div>
                 </div>
-            </div>
-        </main>
-    </div>
 
-    <div class="svc-popup-overlay"></div>
-    <div class="svc-popup">
-        <h3>SVC Settings</h3>
-        <div class="svc-popup-content ">
-            <div class="input-group svc-checkbox-wrapper">
-                <label for="enableSVC">
-                    <input type="checkbox" id="enableSVC" >Enable SVC (VP9 Scalable Video Coding)
-                </label>
-                <div class="checkbox-label-text">
-                    <small>Enable before joining call or it won't work!</small>
+                <button id="virtualBgBtn" disabled>Enable Virtual Background</button>
+            </details>
+            <details><summary>Watermark</summary>
+                <div class="input-group" id="watermarkSourceGroup">
+                    <label for="watermarkSource">Watermark Source</label>
+                    <select id="watermarkSource">
+                        <option value="url">Image URL</option>
+                        <option value="dom">DOM &lt;img&gt; id</option>
+                    </select>
                 </div>
-            </div>
-            <div id="svcControls" style="display: none;">
-                <div class="svc-option">
-                    <label for="spatialLayer">Spatial Layer (0-3)</label>
-                    <input type="number" id="spatialLayer" min="0" max="3" value="3">
+                <div class="input-group" id="watermarkUrlGroup">
+                    <label for="watermarkUrl">Watermark URL</label>
+                    <input type="text" id="watermarkUrl" value="assets/purr.png">
                 </div>
-                <div class="svc-option">
-                    <label for="temporalLayer">Temporal Layer (0-3)</label>
-                    <input type="number" id="temporalLayer" min="0" max="3" value="3">
+                <div class="input-group" id="watermarkDomGroup" style="display:none;">
+                    <label for="watermarkImgId">Watermark DOM image id</label>
+                    <input type="text" id="watermarkImgId" value="watermarkDomImg">
                 </div>
-            </div>
-        </div>
-        <div class="svc-popup-footer">
-            <button class="cancel">Cancel</button>
-            <button class="save">Save Changes</button>
-        </div>
-    </div>
+                <div class="input-group" id="watermarkLayoutGroup">
+                    <label for="watermarkLayoutMode">Watermark Layout</label>
+                    <select id="watermarkLayoutMode">
+                        <option value="manual">Manual</option>
+                        <option value="top-left">Top Left</option>
+                        <option value="top-right">Top Right</option>
+                        <option value="bottom-left">Bottom Left</option>
+                        <option value="bottom-right" selected>Bottom Right</option>
+                    </select>
+                </div>
+                <div class="input-group" id="watermarkPosGroup">
+                    <label>Position / Margin</label>
+                    <div class="slider-container">
+                        <input type="number" id="watermarkX" value="10" title="x or margin x">
+                        <input type="number" id="watermarkY" value="10" title="y or margin y">
+                    </div>
+                </div>
+                <div class="input-group" id="watermarkSizeGroup">
+                    <label>Size / Opacity</label>
+                    <div class="slider-container">
+                        <input type="number" id="watermarkW" aria-label="Width" value="100" placeholder="w">
+                        <input type="number" id="watermarkH" aria-label="Height" value="50" placeholder="h">
+                        <input type="number" id="watermarkAlpha" aria-label="Opacity" value="0.8" min="0" max="1" step="0.05">
+                    </div>
+                </div>
+                <img id="watermarkDomImg" src="assets/purr.png" alt="" width="100" height="50" hidden>
 
-    <script src="app.js"></script>
-    <script src="beauty.js"></script>
-    <script src="watermark.js"></script>
-    <script>
-        window.addEventListener('load', function () {
-            if (!window.toggleWatermark) {
-                window.toggleWatermark = async function () {
-                    if (window.showPopup) window.showPopup('Watermark script failed to load (see console).');
-                };
-            }
-        });
-        document.addEventListener('DOMContentLoaded', () => {
-            if (window.initBeautyControls) window.initBeautyControls();
-        });
-    </script>
+                <button id="watermarkBtn" disabled>Enable Watermark</button>
+            </details>
+        </div>
+        <button class="primary" data-close>Done</button>
+    </dialog>
+    <div id="notice" role="status" hidden></div>
 </body>
-</html> 
+</html>

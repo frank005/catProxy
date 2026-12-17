@@ -13,13 +13,15 @@ let client;
 let client2;
 let localAudioTrack;
 let localVideoTrack;
-let remoteAudioTrack;
-let remoteVideoTrack;
+const peers = new Map();
+let returnTrack;
+let clearIncoming = () => {};
 let isDualStreamEnabled = false;
 let isVirtualBackgroundEnabled = false;
 let isAinsEnabled = false;
 let startTime;
 let statsInterval;
+let speakerInterval;
 
 //Agora net-quality stats
 var clientNetQuality = {uplink: 0, downlink: 0};
@@ -27,7 +29,9 @@ var clientNetQuality2 = {uplink: 0, downlink: 0};
 
 // Add new variables for virtual background
 let lastVirtualBgCost = 0;
-let settingsToggleBtn;
+let joined = false;
+let busy = false;
+const published = new Set();
 
 // Add audio profiles configuration
 const audioProfiles = [{
@@ -93,13 +97,6 @@ const beautyBtn = document.getElementById('beautyBtn');
 const watermarkBtn = document.getElementById('watermarkBtn');
 const localVideo = document.getElementById('localVideo');
 const remoteVideo = document.getElementById('remoteVideo');
-const localStats = document.getElementById('localStats');
-const remoteStats = document.getElementById('remoteStats');
-const localNetworkGraph = document.getElementById('localNetworkGraph');
-const localFpsGraph = document.getElementById('localFpsGraph');
-const remoteNetworkGraph = document.getElementById('remoteNetworkGraph');
-const remoteFpsGraph = document.getElementById('remoteFpsGraph');
-
 // Add new DOM elements for virtual background controls
 const virtualBgTypeSelect = document.getElementById('virtualBgType');
 const virtualBgColorGroup = document.getElementById('virtualBgColorGroup');
@@ -129,25 +126,11 @@ const spatialLayerInput = document.getElementById('spatialLayer');
 const temporalLayerInput = document.getElementById('temporalLayer');
 const applySVCBtn = document.getElementById('applySVCBtn');
 
-// Define chart options globally
-const chartOptions = {
-    curveType: 'function',
-    legend: { position: 'bottom' },
-    backgroundColor: { fill: 'transparent' },
-    hAxis: { textPosition: 'none' },
-    vAxis: { minValue: 0 },
-    animation: {
-        duration: 0 // Disable animation to prevent blinking
-    },
-    tooltip: {
-        trigger: 'focus',
-        ignoreBounds: true
-    }
-};
-
-// Initialize Google Charts
-google.charts.load('current', {'packages':['corechart']});
-google.charts.setOnLoadCallback(initializeCharts);
+// Load charts independently so a blocked chart CDN never prevents joining.
+if (window.google?.charts) {
+    google.charts.load('current', { packages: ['corechart'] });
+    google.charts.setOnLoadCallback(initializeCharts);
+}
 
 function initializeCharts() {
     networkData = new google.visualization.DataTable();
@@ -176,29 +159,32 @@ function initializeCharts() {
     virtualBgCostChart = new google.visualization.LineChart(document.getElementById('virtualBgCostChart'));
     resolutionChart = new google.visualization.LineChart(document.getElementById('resolutionChart'));
 
-    networkChart.draw(networkData, {
-        ...chartOptions,
-        title: 'Network Bandwidth',
-        vAxis: { title: 'Bitrate (Mbps)', minValue: 0, maxValue: 10 }
-    });
+    drawCharts();
+}
 
-    fpsChart.draw(fpsData, {
-        ...chartOptions,
-        title: 'Frame Rate',
-        vAxis: { title: 'FPS', minValue: 0, maxValue: 60 }
-    });
-
-    virtualBgCostChart.draw(virtualBgCostData, {
-        ...chartOptions,
-        title: 'Virtual Background Cost',
-        vAxis: { title: 'Cost', minValue: 0 }
-    });
-
-    resolutionChart.draw(resolutionData, {
-        ...chartOptions,
-        title: 'Resolution',
-        vAxis: { title: 'Pixels', minValue: 0, maxValue: 1920 }
-    });
+function drawCharts() {
+    if (!networkChart || byId('analytics').hidden || !joined) return;
+    document.querySelector('.graphs-container').hidden = false;
+    const textStyle = { color: '#bebbd1', fontSize: 12 };
+    const options = {
+        backgroundColor: 'transparent',
+        colors: ['#c0a2ff', '#74d9ed', '#fda5b7', '#ffcb8e'],
+        titleTextStyle: { color: '#f8f7fd', fontSize: 16 },
+        legend: { position: 'bottom', textStyle },
+        hAxis: { textPosition: 'none', gridlines: { color: 'transparent' } },
+        chartArea: { left: 50, right: 15, top: 45, bottom: 55 }
+    };
+    for (const [chart, data, title] of [
+        [networkChart, networkData, 'Bandwidth (Mbps)'],
+        [fpsChart, fpsData, 'Frame rate (fps)'],
+        [resolutionChart, resolutionData, 'Resolution (px)'],
+        [virtualBgCostChart, virtualBgCostData, 'Virtual background cost']
+    ]) {
+        chart.draw(data, {
+            ...options, title,
+            vAxis: { minValue: 0, textStyle, gridlines: { color: '#363343' }, minorGridlines: { count: 0 } }
+        });
+    }
 }
 
 // Video profiles configuration
@@ -267,7 +253,7 @@ const regions = [
 // Proxy modes configuration
 const proxyModes = [
     {
-        label: "Close",
+        label: "Disabled",
         detail: "Disable Cloud Proxy",
         value: "0",
     },
@@ -283,16 +269,7 @@ const proxyModes = [
     }
 ];
 
-// Add new variables for SVC popup
-const svcPopup = document.querySelector('.svc-popup');
-const svcOverlay = document.querySelector('.svc-popup-overlay');
-const svcSaveBtn = document.querySelector('.svc-popup-footer .save');
-const svcCancelBtn = document.querySelector('.svc-popup-footer .cancel');
-const enableSVCCheckbox = document.getElementById('enableSVC');
-
-// Add click counter for logo
-let logoClickCount = 0;
-let logoClickTimeout;
+const enableSVCCheckbox = byId('enableSVC');
 
 // Initialize Agora client
 async function initializeAgoraClient() {
@@ -330,14 +307,11 @@ function setupEventHandlers() {
     });
 
     // Connection state handlers
-    client.on("connection-state-change", (state, reason) => {
-        console.log("Connection state changed:", state, reason);
-        showPopup(`Connection state changed to: ${state}`);
-    });
-
-    client2.on("connection-state-change", (state, reason) => {
-        console.log("Client2 connection state changed:", state, reason);
-        showPopup(`Client2 connection state changed to: ${state}`);
+    client.on('connection-state-change', state => {
+        if (joined && !busy) {
+            byId('status').textContent = state[0] + state.slice(1).toLowerCase();
+            byId('status').classList.toggle('online', state === 'CONNECTED');
+        }
     });
 
     // Cloud proxy handlers
@@ -357,159 +331,226 @@ function setupEventHandlers() {
         showPopup(`Stream type changed to ${streamType === 0 ? "high" : "low"} quality`);
     });
 
-    // Existing user-published handlers
-    client.on("user-published", async (user, mediaType) => {
+    // Each host owns its tile. The second client is a video-only monitor of
+    // our own publication, never an audio loop or a replacement for a peer.
+    const host = client;
+    const monitor = client2;
+    let active = true;
+    let returnRequest;
+    function peerFor(uid) {
+        if (!peers.has(uid)) {
+            const tile = byId('peerTemplate').content.firstElementChild.cloneNode(true);
+            tile.querySelector('.preview-label').textContent = 'Received · ' + uid;
+            byId('peers').append(tile);
+            peers.set(uid, { tile, player: tile.querySelector('.player') });
+        }
+        return peers.get(uid);
+    }
+    function removeTrack(peer, type) {
+        if (!peer) return;
+        peer[type]?.stop();
+        delete peer[type];
+        delete peer[type + 'Request'];
+        if (type === 'video') {
+            peer.player.replaceChildren();
+            peer.tile.classList.remove('playing');
+            peer.tile.querySelector('.feed-info').textContent = '';
+        }
+    }
+    function removePeer(uid) {
+        const peer = peers.get(uid);
+        if (!peer) return;
+        removeTrack(peer, 'audio');
+        removeTrack(peer, 'video');
+        peer.tile.remove();
+        peers.delete(uid);
+    }
+    host.on('user-joined', user => {
+        if (active && user.uid !== monitor.uid) peerFor(user.uid);
+    });
+    host.on('user-published', async (user, type) => {
+        if (!active || user.uid === monitor.uid || !['audio', 'video'].includes(type)) return;
+        const peer = peerFor(user.uid);
+        const request = Symbol();
+        peer[type + 'Request'] = request;
         try {
-            await client.subscribe(user, mediaType);
-            console.log("Subscribed to", mediaType, "from user", user.uid);
-            
-            if (mediaType === "audio") {
-                remoteAudioTrack = user.audioTrack;
-                remoteAudioTrack.play();
-                console.log("Playing remote audio");
-            } else if (mediaType === "video") {
-                remoteVideoTrack = user.videoTrack;
-                remoteVideo.innerHTML = ''; // Clear no-video div
-                remoteVideoTrack.play(remoteVideo);
-                console.log("Playing remote video");
+            await host.subscribe(user, type);
+            if (peer[type + 'Request'] !== request) return;
+            const track = user[type + 'Track'];
+            if (!track) return;
+            if (peer[type] !== track) peer[type]?.stop();
+            peer[type] = track;
+            if (type === 'audio') track.play();
+            else {
+                track.play(peer.player, { fit: 'contain' });
+                peer.tile.classList.add('playing');
             }
         } catch (error) {
-            console.error("Error in user-published handler:", error);
+            if (active) showPopup('Could not receive ' + type + ' from ' + user.uid + ': ' + error.message);
         }
     });
-
-    client.on("user-unpublished", async (user, mediaType) => {
-        if (mediaType === "audio") {
-            remoteAudioTrack = null;
-        } else if (mediaType === "video") {
-            remoteVideoTrack = null;
-            remoteVideo.innerHTML = '<div class="no-video"></div>';
-        }
+    host.on('user-unpublished', (user, type) => {
+        if (active) removeTrack(peers.get(user.uid), type);
+    });
+    host.on('user-left', user => {
+        if (active) removePeer(user.uid);
     });
 
-    client2.on("user-published", async (user, mediaType) => {
+    function clearReturn() {
+        returnRequest = null;
+        returnTrack?.stop();
+        returnTrack = null;
+        remoteVideo.replaceChildren();
+        byId('returnTile').classList.remove('playing');
+        byId('receiveInfo').textContent = '';
+    }
+    monitor.on('user-published', async (user, type) => {
+        if (!active || user.uid !== host.uid || type !== 'video') return;
+        const request = returnRequest = Symbol();
         try {
-            if (user.uid === client.uid) {
-                await client2.subscribe(user, mediaType);
-                console.log("Client2 subscribed to", mediaType, "from user", user.uid);
-                client2.setStreamFallbackOption(user, 0);
-
-                if (mediaType === "video" && user.videoTrack) {
-                    remoteVideoTrack = user.videoTrack;
-                    remoteVideo.innerHTML = ''; // Clear no-video div
-                    remoteVideoTrack.play(remoteVideo);
-                    console.log("Client2 playing remote video");
-                } else if (mediaType === "audio" && user.audioTrack) {
-                    remoteAudioTrack = user.audioTrack;
-                    remoteAudioTrack.play();
-                    console.log("Client2 playing remote audio");
-                }
-            }
+            await monitor.subscribe(user, type);
+            if (returnRequest !== request || !user.videoTrack) return;
+            if (returnTrack !== user.videoTrack) returnTrack?.stop();
+            returnTrack = user.videoTrack;
+            returnTrack.play(remoteVideo, { fit: 'contain' });
+            byId('returnTile').classList.add('playing');
         } catch (error) {
-            console.error("Error in client2 user-published handler:", error);
+            if (active) showPopup('Could not receive your return video: ' + error.message);
         }
     });
-
-    client2.on("user-unpublished", async (user, mediaType) => {
-        if (user.uid === client.uid && mediaType === "video") {
-            remoteVideoTrack = null;
-            remoteVideo.innerHTML = '<div class="no-video"></div>';
-        }
+    monitor.on('user-unpublished', (user, type) => {
+        if (active && user.uid === host.uid && type === 'video') clearReturn();
     });
+    monitor.on('user-left', user => {
+        if (active && user.uid === host.uid) clearReturn();
+    });
+    clearIncoming = () => {
+        active = false;
+        for (const uid of peers.keys()) removePeer(uid);
+        clearReturn();
+    };
 }
 
-// Get devices
+// Enumerate without prompting for permissions; refresh labels after first capture.
 async function getDevices() {
-    console.log("EMOJI Getting devices");
+    if (!navigator.mediaDevices?.enumerateDevices) return;
     try {
-        const devices = await AgoraRTC.getDevices();
-
-        const audioDevices = devices.filter(device => device.kind === 'audioinput');
-        const videoDevices = devices.filter(device => device.kind === 'videoinput');
-
-
-
-        // Populate microphone select
-        micSelect.innerHTML = audioDevices.map(device => 
-            `<option value="${device.deviceId}">${device.label || `Microphone ${device.deviceId}`}</option>`
-        ).join('');
-
-        // Populate camera select
-        cameraSelect.innerHTML = videoDevices.map(device => 
-            `<option value="${device.deviceId}">${device.label || `Camera ${device.deviceId}`}</option>`
-        ).join('');
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        for (const [select, kind, name] of [[micSelect, 'audioinput', 'microphone'], [cameraSelect, 'videoinput', 'camera']]) {
+            const previous = select.value;
+            const options = devices.filter(d => d.kind === kind && d.deviceId)
+                .map((d, i) => new Option(d.label || name + ' ' + (i + 1), d.deviceId));
+            select.replaceChildren(...(options.length ? options : [new Option('Default ' + name, '')]));
+            if (options.some(option => option.value === previous)) select.value = previous;
+        }
     } catch (error) {
-        console.error("Error getting devices:", error);
+        console.warn('Device list unavailable', error);
     }
 }
 
-// Create local tracks
-async function createLocalTracks() {
+function syncControls() {
+    const video = !!localVideoTrack?.enabled;
+    const audio = !!localAudioTrack?.enabled;
+    byId('stage').classList.toggle('camera-on', video);
+    labelButton(muteCameraBtn, video ? 'camera' : 'cameraOff', video ? 'Turn off camera' : 'Turn on camera');
+    labelButton(muteMicBtn, audio ? 'mic' : 'micOff', audio ? 'Mute microphone' : 'Turn on microphone');
+    muteCameraBtn.setAttribute('aria-pressed', video);
+    muteMicBtn.setAttribute('aria-pressed', audio);
+    muteMicBtn.disabled = muteCameraBtn.disabled = busy;
+    virtualBgBtn.disabled = watermarkBtn.disabled = busy || !video;
+    beautyBtn.disabled = busy || !video || !window.toggleBeauty;
+    ainsBtn.disabled = busy || !audio;
+    byId('effectHelp').hidden = video && audio;
+    enableSVCCheckbox.disabled = joined || busy || !!localVideoTrack;
+    audioProfileSelect.disabled = busy || !!localAudioTrack;
+    applySVCBtn.disabled = !joined || busy;
+    dualStreamBtn.disabled = isSVCEnabled || busy;
+    switchStreamBtn.disabled = !isDualStreamEnabled || busy;
+    joinBtn.disabled = joined || busy;
+    leaveBtn.disabled = !joined || busy;
+    byId('setup').hidden = joined;
+    byId('live').hidden = byId('peers').hidden = !joined;
+    const studio = byId('studio');
+    if (studio.classList.contains('in-call') !== joined) {
+        if (document.querySelector('.expanded')) expandStage();
+        studio.classList.toggle('in-call', joined);
+        byId(joined ? 'callDock' : 'stage').append(document.querySelector('.dock'));
+        labelButton(byId('expand'), 'expand', joined ? 'Expand all videos' : 'Expand preview');
+        if (joined) showPage('studio');
+    }
+    const sending = video && published.has(localVideoTrack);
+    byId('localLabel').textContent = !joined ? 'Local preview' :
+        (sending ? 'Sent' : video ? 'Preview only' : 'Camera off') + ' · You (' + client.uid + ')';
+    byId('startCamera').hidden = !joined || video;
+    byId('startCamera').disabled = busy;
+    byId('waitingLabel').textContent = sending ? 'Waiting for return video' : 'No video sent';
+    if (!sending) byId('sendInfo').textContent = '';
+}
+
+function setConnection(label, pending) {
+    busy = pending;
+    byId('status').textContent = label;
+    byId('status').classList.toggle('online', joined && !busy);
+    joinBtn.querySelector('span').textContent = pending && !joined ? 'Joining…' : 'Join channel';
+    byId('setup').inert = pending;
+    syncControls();
+}
+
+// Capture only explicitly enabled devices. A track muted before joining has
+// never been published, so publish it the first time it is enabled in a call.
+async function publishActiveTracks() {
+    const tracks = [localAudioTrack, localVideoTrack].filter(track => track?.enabled && !published.has(track));
+    if (!tracks.length) return;
+    await client.publish(tracks);
+    tracks.forEach(track => published.add(track));
+}
+
+async function toggleDevice(kind) {
+    if (busy) return;
+    const video = kind === 'camera';
+    busy = true;
+    syncControls();
     try {
-        // Create audio track with selected profile
-        /*const audioProfile = audioProfileSelect.value;
-        localVideoTrack = await AgoraRTC.createCameraVideoTrack({
-            encoderConfig: videoProfileSelect.value,
-            deviceId: cameraSelect.value,
-            scalabiltyMode: isSVCEnabled ? "3SL3TL" : undefined
-        });
-        localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack({
-            encoderConfig: audioProfile,
-            deviceId: micSelect.value
-        });*/
-        [localAudioTrack, localVideoTrack] = await AgoraRTC.createMicrophoneAndCameraTracks(
-            {
-                encoderConfig: audioProfile,
-                deviceId: micSelect.value
-            },
-            {
+        if (!window.AgoraRTC) throw new Error('Agora SDK unavailable. Check your connection and reload.');
+        const track = video ? localVideoTrack : localAudioTrack;
+        if (track) {
+            await track.setEnabled(!track.enabled);
+        } else if (video) {
+            localVideoTrack = await AgoraRTC.createCameraVideoTrack({
                 encoderConfig: videoProfileSelect.value,
-                deviceId: cameraSelect.value,
-                scalabiltyMode: isSVCEnabled ? "3SL3TL" : undefined
-            }
-        );
-
-        // Play local video track
-        localVideo.innerHTML = ''; // Clear no-video div
-        localVideoTrack.play("localVideo", window.LOCAL_VIDEO_PLAY_CONFIG);
-
-        // Expose for effect pipeline helpers (beauty.js).
-        window.localVideoTrack = localVideoTrack;
+                cameraId: cameraSelect.value || undefined,
+                scalabiltyMode: isSVCEnabled ? '3SL3TL' : undefined
+            });
+            window.localVideoTrack = localVideoTrack;
+        } else {
+            const profile = audioProfileSelect.value;
+            localAudioTrack = await AgoraRTC.createMicrophoneAudioTrack({
+                encoderConfig: profile.startsWith('{') ? JSON.parse(profile) : profile,
+                microphoneId: micSelect.value || undefined
+            });
+        }
+        if (video) {
+            localVideo.replaceChildren();
+            byId('stage').classList.toggle('camera-on', localVideoTrack.enabled);
+            if (localVideoTrack.enabled) localVideoTrack.play('localVideo', window.LOCAL_VIDEO_PLAY_CONFIG);
+        }
+        if (joined) await publishActiveTracks();
+        getDevices();
     } catch (error) {
-        console.error("Error creating local tracks:", error);
-        throw error;
+        showPopup('Could not update ' + kind + ': ' + error.message);
+    } finally {
+        busy = false;
+        syncControls();
     }
 }
-
-/* Create local video track
-async function createLocalVideoTrack() {
-    try {
-        const selectedProfile = videoProfileSelect.value || "720p_3"; // Default to 720p_3 if none selected
-        const config = videoProfiles.find(p => p.value === selectedProfile) || videoProfiles.find(p => p.value === "720p_3");
-        
-        localVideoTrack = await AgoraRTC.createCameraVideoTrack({
-            encoderConfig: config.value,
-            optimizationMode: "motion",
-            source: cameraSelect.value
-        });
-        
-        // Set initial encoder configuration
-        await localVideoTrack.setEncoderConfiguration(config.value);
-        
-        // ... rest of the function ...
-    } catch (error) {
-        console.error("Error creating local video track:", error);
-        throw error;
-    }
-}
-*/
 
 // Join channel
 async function joinChannel() {
+    if (joined || busy) return;
     try {
-        const appId = appIdInput.value;
+        const appId = appIdInput.value.trim();
         const token = tokenInput.value || null;
-        const channelName = channelNameInput.value;
+        const channelName = channelNameInput.value.trim();
         const uid = userIdInput.value ? parseInt(userIdInput.value) : null;
 
         if (!appId || !channelName) {
@@ -517,17 +558,12 @@ async function joinChannel() {
             return;
         }
 
-        // Reset all graphs at the start of a new call
-        if (networkData) networkData.removeRows(0, networkData.getNumberOfRows());
-        if (fpsData) fpsData.removeRows(0, fpsData.getNumberOfRows());
-        if (virtualBgCostData) virtualBgCostData.removeRows(0, virtualBgCostData.getNumberOfRows());
-        if (resolutionData) resolutionData.removeRows(0, resolutionData.getNumberOfRows());
-
-        showPopup("Initializing Agora client...");
+        if (!window.AgoraRTC) {
+            showPopup('Agora SDK unavailable. Check your connection and reload.');
+            return;
+        }
+        setConnection('Connecting', true);
         await initializeAgoraClient();
-        
-        showPopup("Creating local tracks...");
-        await createLocalTracks();
 
         // Set region if selected
         if (geoFenceSelect.value !== "GLOBAL") {
@@ -543,77 +579,37 @@ async function joinChannel() {
             await client2.startProxyServer(proxyMode);
         }
 
-        // Enable dual stream mode before joining only if SVC is not enabled
-        if (!isSVCEnabled) {
-            showPopup("Enabling dual stream mode...");
-            await client.enableDualStream();
-            isDualStreamEnabled = true;
-            dualStreamBtn.textContent = "Disable Dual Stream";
-            switchStreamBtn.textContent = "Set to Low Quality";
-            dualStreamBtn.disabled = false;
-            dualStreamBtn.style.opacity = '1';
-            switchStreamBtn.disabled = false;
-            switchStreamBtn.style.opacity = '1';
-        } else {
-            showPopup("Dual stream disabled because SVC is enabled");
-            isDualStreamEnabled = false;
-            dualStreamBtn.textContent = "Enable Dual Stream";
-            dualStreamBtn.disabled = true;
-            dualStreamBtn.style.opacity = '0.5';
-            switchStreamBtn.textContent = "Set to High Quality";
-            switchStreamBtn.disabled = true;
-            switchStreamBtn.style.opacity = '0.5';
-        }
-
-        // Join channel as host
-        showPopup(`Joining channel ${channelName} as host...`);
         await client.join(appId, channelName, token, uid);
-        await client.publish([localAudioTrack, localVideoTrack]);
-
-        // Join channel as audience
-        showPopup("Joining channel as audience...");
+        if (!isSVCEnabled) await client.enableDualStream();
+        isDualStreamEnabled = !isSVCEnabled;
+        dualStreamBtn.textContent = isDualStreamEnabled ? 'Disable Dual Stream' : 'SVC enabled';
+        switchStreamBtn.textContent = 'Set to Low Quality';
+        await publishActiveTracks();
         await client2.join(appId, channelName, token, null);
-        
+        byId('liveName').textContent = channelName;
+        joined = true;
         startTime = Date.now();
+        byId('idleStats').hidden = true;
+        byId('overallStats').textContent = 'Collecting session data…';
+        byId('overallStats').hidden = false;
+        setConnection('Connected', false);
         startStatsMonitoring();
-
-        // Update UI
-        joinBtn.disabled = true;
-        joinBtn.style.opacity = '0.5';
-        leaveBtn.disabled = false;
-        leaveBtn.style.opacity = '1';
-
-        // Enable control buttons
-        [muteMicBtn, muteCameraBtn, switchStreamBtn, virtualBgBtn, ainsBtn, beautyBtn].forEach(btn => {
-            if (!btn) return;
-            btn.disabled = false;
-            btn.style.opacity = '1';
-            btn.style.background = '#fff3cd';
-        });
-        if (watermarkBtn) {
-            watermarkBtn.disabled = false;
-            watermarkBtn.style.opacity = '1';
-            watermarkBtn.style.background = '#fff3cd';
-        }
-
-        // Mute audio after joining
-        if (localAudioTrack) {
-            await localAudioTrack.setEnabled(false);
-            muteMicBtn.textContent = "Unmute Mic";
-            showPopup("Audio muted by default");
-        }
-
-        showPopup("Successfully joined channel!");
     } catch (error) {
-        console.error("Error joining channel:", error);
-        showPopup(`Failed to join channel: ${error.message}`);
+        console.error('Error joining channel:', error);
+        clearIncoming();
+        await Promise.allSettled([client?.leave(), client2?.leave()]);
+        published.clear();
+        setConnection('Disconnected', false);
+        showPopup('Failed to join channel: ' + error.message);
     }
 }
 
 // Leave channel
 async function leaveChannel() {
+    if (!joined || busy) return;
+    setConnection('Leaving', true);
+    stopStatsMonitoring();
     try {
-        showPopup("Starting leave process...");
         
         // Disable beauty effect (if enabled) before closing the track.
         if (window.isBeautyEnabled && typeof window.toggleBeauty === 'function') {
@@ -669,228 +665,31 @@ async function leaveChannel() {
             }
         }
 
-        // Close tracks
-        showPopup("Closing tracks...");
-        if (localAudioTrack) {
-            localAudioTrack.close();
-            localAudioTrack = null;
+        for (const track of [localAudioTrack, localVideoTrack]) {
+            track?.stop();
+            track?.close();
         }
-        if (localVideoTrack) {
-            localVideoTrack.close();
-            localVideoTrack = null;
+    } finally {
+        clearIncoming();
+        await Promise.allSettled([client.leave(), client2.leave()]);
+        published.clear();
+        joined = false;
+        localAudioTrack = localVideoTrack = window.localVideoTrack = null;
+        localVideo.replaceChildren();
+        isVirtualBackgroundEnabled = window.isVirtualBackgroundEnabled = false;
+        isDualStreamEnabled = isAinsEnabled = false;
+        virtualBgBtn.textContent = 'Enable Virtual Background';
+        ainsBtn.textContent = 'Enable AINS';
+        for (const data of [networkData, fpsData, virtualBgCostData, resolutionData]) {
+            if (data) data.removeRows(0, data.getNumberOfRows());
         }
-        if (remoteAudioTrack) {
-            remoteAudioTrack.close();
-            remoteAudioTrack = null;
-        }
-        if (remoteVideoTrack) {
-            remoteVideoTrack.close();
-            remoteVideoTrack = null;
-        }
-        showPopup("All tracks closed");
-
-        // Clear video containers before leaving
-        if (localVideo) {
-            localVideo.innerHTML = '<div class="no-video">🐱</div>';
-        }
-        if (remoteVideo) {
-            remoteVideo.innerHTML = '<div class="no-video">🐱</div>';
-        }
-
-        // Reset stats
-        showPopup("Resetting stats...");
-        if (localStats) {
-            localStats.innerHTML = '';
-        }
-        if (remoteStats) {
-            remoteStats.innerHTML = '';
-        }
-
-        // Reset overall stats
-        if (document.getElementById('overallStats')) {
-            document.getElementById('overallStats').innerHTML = '';
-        }
-        if (document.getElementById('localVideoStats')) {
-            document.getElementById('localVideoStats').innerHTML = '';
-        }
-        if (document.getElementById('remoteVideoStats')) {
-            document.getElementById('remoteVideoStats').innerHTML = '';
-        }
-
-        // Reset states
-        isVirtualBackgroundEnabled = false;
-        window.isVirtualBackgroundEnabled = false;
-        isDualStreamEnabled = false;
-        isAinsEnabled = false;
-        virtualBgBtn.textContent = "Enable Virtual Background";
-        dualStreamBtn.textContent = "Enable Dual Stream";
-        ainsBtn.textContent = "Enable AINS";
-        window.isBeautyEnabled = false;
-        if (beautyBtn) beautyBtn.textContent = "Enable Beauty";
-        const beautyControlsEl = document.getElementById('beautyControls');
-        if (beautyControlsEl) beautyControlsEl.style.display = 'none';
-        window.isWatermarkEnabled = false;
-        if (watermarkBtn) watermarkBtn.textContent = "Enable Watermark";
-        muteMicBtn.textContent = "Mute Mic";
-        muteCameraBtn.textContent = "Mute Camera";
-        switchStreamBtn.textContent = "Set to Low Quality";
-
-        // Update UI
-        joinBtn.disabled = false;
-        joinBtn.style.opacity = '1';
-        leaveBtn.disabled = true;
-        leaveBtn.style.opacity = '0.5';
-
-        // Disable control buttons
-        [muteMicBtn, muteCameraBtn, dualStreamBtn, switchStreamBtn, virtualBgBtn, ainsBtn, beautyBtn].forEach(btn => {
-            if (!btn) return;
-            btn.disabled = true;
-            btn.style.opacity = '0.5';
-            btn.style.background = '#fff3cd';
-        });
-        if (watermarkBtn) {
-            watermarkBtn.disabled = true;
-            watermarkBtn.style.opacity = '0.5';
-            watermarkBtn.style.background = '#fff3cd';
-        }
-
-        // Leave channels
-        showPopup("Leaving channels...");
-        if (client) {
-            await client.leave();
-        }
-        if (client2) {
-            await client2.leave();
-        }
-        
-        stopStatsMonitoring();
-
-        showPopup("Successfully left channel!");
-
-    } catch (error) {
-        console.error("Error leaving channel:", error);
-        showPopup("Failed to leave channel");
-    }
-}
-
-// Toggle microphone
-async function toggleMicrophone() {
-    if (localAudioTrack) {
-        if (localAudioTrack.enabled) {
-            await localAudioTrack.setEnabled(false);
-            muteMicBtn.textContent = "Unmute Mic";
-        } else {
-            await localAudioTrack.setEnabled(true);
-            muteMicBtn.textContent = "Mute Mic";
-        }
-    }
-}
-
-// Toggle camera
-async function toggleCamera() {
-    if (localVideoTrack) {
-        if (localVideoTrack.enabled) {
-            await localVideoTrack.setEnabled(false);
-            muteCameraBtn.textContent = "Unmute Camera";
-            localVideo.innerHTML = '<div class="no-video"></div>';
-        } else {
-            await localVideoTrack.setEnabled(true);
-            muteCameraBtn.textContent = "Mute Camera";
-            localVideo.innerHTML = '';
-            localVideoTrack.play("localVideo", window.LOCAL_VIDEO_PLAY_CONFIG);
-        }
-    }
-}
-
-// Switch the local camera device (preserves virtual background if enabled).
-async function switchCamera() {
-    // Only allow switching while in a call.
-    if (!client || leaveBtn?.disabled) return;
-    if (!cameraSelect?.value) return;
-    if (!localVideoTrack) return;
-
-    const oldVideoTrack = localVideoTrack;
-    const shouldRestoreVirtualBackground = isVirtualBackgroundEnabled;
-
-    try {
-        showPopup("Switching camera...");
-
-        // Prefer Agora's in-place device switching (keeps processors/pipeline intact).
-        // This is the same pattern used in `broadcastaway`.
-        if (typeof localVideoTrack.setDevice === 'function') {
-            await localVideoTrack.setDevice(cameraSelect.value);
-
-            // Ensure the local preview is displaying the (now) updated track.
-            if (localVideoTrack.enabled) {
-                localVideoTrack.play("localVideo", window.LOCAL_VIDEO_PLAY_CONFIG);
-            }
-
-            // If VB is enabled, re-apply options so the processor stays consistent.
-            if (shouldRestoreVirtualBackground) {
-                await updateVirtualBackground();
-            }
-
-            showPopup("Camera switched");
-            return;
-        }
-
-        // Virtual background processors are tied to the track piping.
-        // Disable first so we cleanly unpipe + release.
-        if (shouldRestoreVirtualBackground) {
-            await toggleVirtualBackground(); // disable
-        }
-
-        // Stop showing the old track immediately.
-        if (localVideo) localVideo.innerHTML = '<div class="no-video"></div>';
-
-        // Replace the published video track.
-        // Guarded by the "only while in a call" check above, so failures here are edge cases.
-        try {
-            // Agora Web SDK expects an array of tracks to unpublish.
-            await client.unpublish([oldVideoTrack]);
-        } catch (e) {
-            // If unpublish fails (edge cases), we still proceed with the replacement.
-            console.warn("Failed to unpublish old video track:", e);
-        }
-
-        // Release the old camera track.
-        try {
-            oldVideoTrack.close();
-        } catch (e) {
-            // Ignore close errors; we are replacing the track anyway.
-        }
-
-        // Create a new camera track using the currently selected camera device.
-        const newVideoTrack = await AgoraRTC.createCameraVideoTrack({
-            deviceId: cameraSelect.value,
-            encoderConfig: videoProfileSelect?.value,
-            scalabiltyMode: isSVCEnabled ? "3SL3TL" : undefined
-        });
-
-        localVideoTrack = newVideoTrack;
-        localVideoTrack.play("localVideo", window.LOCAL_VIDEO_PLAY_CONFIG);
-
-        try {
-            await client.publish([localVideoTrack]);
-        } catch (e) {
-            console.warn("Failed to publish new video track:", e);
-            throw e;
-        }
-
-        // Re-enable virtual background on the new track (re-pipes processor).
-        if (shouldRestoreVirtualBackground) {
-            await toggleVirtualBackground(); // enable
-        }
-
-        showPopup("Camera switched");
-    } catch (error) {
-        console.error("Error switching camera:", error);
-        showPopup("Failed to switch camera");
-
-        // Best-effort recovery: restore the old track reference for further actions.
-        if (!localVideoTrack) {
-            localVideoTrack = oldVideoTrack;
-        }
+        byId('idleStats').hidden = false;
+        byId('overallStats').hidden = true;
+        document.querySelector('.graphs-container').hidden = true;
+        byId('videoStats').hidden = true;
+        showMetrics();
+        setConnection('Disconnected', false);
+        showPopup('Left channel');
     }
 }
 
@@ -915,7 +714,9 @@ async function toggleDualStream() {
             dualStreamBtn.textContent = "Enable Dual Stream";
         }
     } catch (error) {
-        console.error("Error toggling dual stream:", error);
+        showPopup("Could not change dual stream");
+    } finally {
+        syncControls();
     }
 }
 
@@ -956,37 +757,6 @@ async function switchStream() {
         showPopup("Failed to switch stream quality");
     }
 }
-
-// Add popup function
-function showPopup(message) {
-    // Create container if it doesn't exist
-    let container = document.querySelector('.popup-container');
-    if (!container) {
-        container = document.createElement('div');
-        container.className = 'popup-container';
-        document.body.appendChild(container);
-    }
-
-    // Create popup
-    const popup = document.createElement('div');
-    popup.className = 'popup';
-    popup.textContent = message;
-    container.appendChild(popup);
-    
-    // Remove popup after delay
-    setTimeout(() => {
-        popup.style.animation = 'fadeOut 0.3s ease-out';
-        setTimeout(() => {
-            popup.remove();
-            // Remove container if empty
-            if (container.children.length === 0) {
-                container.remove();
-            }
-        }, 300);
-    }, 5000); // Increased from 3000 to 5000ms
-}
-
-window.showPopup = showPopup;
 
 // Helper function to load media with CORS handling
 async function loadMediaWithCORS(url, type) {
@@ -1276,23 +1046,17 @@ async function toggleAins() {
     }
 }
 
-/* Update invite link
-function updateInviteLink() {
-    const channelName = channelNameInput.value;
-    const inviteLink = `${window.location.origin}?channel=${channelName}`;
-    document.getElementById('inviteLink').value = inviteLink;
-}*/
-
-// Copy invite link
-function copyInviteLink() {
-    const inviteLink = document.getElementById('inviteLink');
-    inviteLink.select();
-    document.execCommand('copy');
-    alert('Invite link copied to clipboard!');
-}
-
 // Start stats monitoring
 function startStatsMonitoring() {
+    // Keep the speaking animation in the label, outside the video pixels.
+    speakerInterval = setInterval(() => {
+        byId('localLabel').classList.toggle('speaking',
+            !!localAudioTrack?.enabled && localAudioTrack.getVolumeLevel?.() > 0.08);
+        for (const peer of peers.values()) {
+            peer.tile.querySelector('.preview-label').classList.toggle('speaking',
+                peer.audio?.getVolumeLevel?.() > 0.08);
+        }
+    }, 160);
     statsInterval = setInterval(async () => {
         try {
             const clientStats = await client.getRTCStats();
@@ -1306,7 +1070,7 @@ function startStatsMonitoring() {
                 remoteVideoStats = await client2.getRemoteVideoStats()[remoteUser.uid];
             }
             
-            updateStats(clientStats, clientStats2, localVideoStats, remoteVideoStats);
+            if (joined && statsInterval) updateStats(clientStats, clientStats2, localVideoStats, remoteVideoStats);
         } catch (error) {
             console.error("Error getting stats:", error);
         }
@@ -1315,6 +1079,8 @@ function startStatsMonitoring() {
 
 // Stop stats monitoring
 function stopStatsMonitoring() {
+    clearInterval(speakerInterval);
+    byId('localLabel').classList.remove('speaking');
     if (statsInterval) {
         clearInterval(statsInterval);
         statsInterval = null;
@@ -1332,157 +1098,74 @@ function updateStats(clientStats, clientStats2, localVideoStats, remoteVideoStat
         Promise.resolve(window.maybeRefreshWatermarkLayoutForResolutionChange()).catch(() => {});
     }
     
-    // Update overall stats
-    document.getElementById('overallStats').innerHTML = [
-        `Local UID: ${client.uid}`,
-        `Host Count: ${clientStats.UserCount}`,
-        `Duration: ${duration}s`,
-        `RTT: ${clientStats.RTT}ms`,
-        `Outgoing B/W: ${(Number(clientStats.OutgoingAvailableBandwidth) * 0.001).toFixed(4)} Mbps`,
-        `Link Status: ${navigator.onLine ? "Online" : "Offline"}`
-    ].map(stat => `<div class="stat-item">${stat}</div>`).join('');
-
-    // Update local video stats
-    document.getElementById('localVideoStats').innerHTML = [
-        `Capture FPS: ${localVideoStats.captureFrameRate}`,
-        `Send FPS: ${localVideoStats.sendFrameRate}`,
-        `Video encode delay: ${Number(localVideoStats.encodeDelay).toFixed(2)}ms`,
-        `Resolution: ${localVideoStats.sendResolutionWidth}x${localVideoStats.sendResolutionHeight}`,
-        `Send bitrate: ${(Number(localVideoStats.sendBitrate) * 0.000001).toFixed(4)} Mbps`,
-        `Send Jitter: ${Number(localVideoStats.sendJitterMs).toFixed(2)}ms`,
-        `Send RTT: ${Number(localVideoStats.sendRttMs).toFixed(2)}ms`,
-        `Packet Loss: ${Number(localVideoStats.currentPacketLossRate).toFixed(3)}%`,
-        `Network Quality: ${clientNetQuality.uplink}`
-    ].join('<br>');
-
-    if (remoteVideoStats) {
-        document.getElementById('remoteVideoStats').innerHTML = [
-            `Receive FPS: ${remoteVideoStats.receiveFrameRate}`,
-            `Decode FPS: ${remoteVideoStats.decodeFrameRate}`,
-            `Render FPS: ${remoteVideoStats.renderFrameRate}`,
-            `Resolution: ${remoteVideoStats.receiveResolutionWidth}x${remoteVideoStats.receiveResolutionHeight}`,
-            `Receive bitrate: ${(Number(remoteVideoStats.receiveBitrate) * 0.000001).toFixed(4)} Mbps`,
-            `Video receive delay: ${Number(remoteVideoStats.receiveDelay).toFixed(0)}ms`,
-            `Packets lost: ${remoteVideoStats.receivePacketsLost}`,
-            `E2E Delay: ${remoteVideoStats.end2EndDelay}ms`,
-            `Transport Delay: ${remoteVideoStats.transportDelay}ms`,
-            `Freeze Rate: ${Number(remoteVideoStats.freezeRate).toFixed(3)}%`,
-            `Total freeze time: ${remoteVideoStats.totalFreezeTime}s`,
-            `Network Quality: ${clientNetQuality2.downlink}`
-        ].join('<br>');
+    const local = localVideoTrack?.enabled && published.has(localVideoTrack) ? localVideoStats || {} : {};
+    const remote = remoteVideoStats || {};
+    showMetrics(duration, local.sendBitrate, local.sendFrameRate, clientStats.RTT, local.currentPacketLossRate);
+    const metric = (value, unit = '', scale = 1) => Number.isFinite(value)
+        ? (value * scale).toLocaleString('en-US', {maximumFractionDigits: 3}) + unit : '—';
+    const resolution = (width, height) => width && height ? width + ' × ' + height : '—';
+    function describeFeed(stats, direction) {
+        const width = stats?.[direction + 'ResolutionWidth'];
+        const height = stats?.[direction + 'ResolutionHeight'];
+        const fps = stats?.[direction + 'FrameRate'];
+        return [width && height ? resolution(width, height) : '', fps ? fps + ' fps' : ''].filter(Boolean).join(' · ');
     }
-
-    // Update charts
+    byId('sendInfo').textContent = describeFeed(local, 'send');
+    byId('receiveInfo').textContent = describeFeed(remote, 'receive');
+    if (peers.size) {
+        const incoming = client.getRemoteVideoStats?.() || {};
+        for (const [uid, peer] of peers) {
+            peer.tile.querySelector('.feed-info').textContent = peer.video ? describeFeed(incoming[uid], 'receive') : '';
+        }
+    }
+    function display(id, values) {
+        const lines = Object.entries(values).map(([label, value]) => {
+            const line = document.createElement('div');
+            line.textContent = label + ': ' + value;
+            return line;
+        });
+        byId(id).replaceChildren(...lines);
+    }
+    display('overallStats', {
+        'Local UID': client.uid, 'Host count': clientStats.UserCount ?? '—',
+        'Available bandwidth': metric(clientStats.OutgoingAvailableBandwidth, ' Mbps', .001),
+        'Link status': navigator.onLine ? 'Online' : 'Offline'
+    });
+    byId('videoStats').hidden = false;
+    display('localVideoStats', {
+        'Capture FPS': metric(local.captureFrameRate), 'Send FPS': metric(local.sendFrameRate),
+        'Encode delay': metric(local.encodeDelay, ' ms'),
+        Resolution: resolution(local.sendResolutionWidth, local.sendResolutionHeight),
+        Bitrate: metric(local.sendBitrate, ' Mbps', 1e-6), Jitter: metric(local.sendJitterMs, ' ms'),
+        RTT: metric(local.sendRttMs, ' ms'), 'Packet loss': metric(local.currentPacketLossRate, '%'),
+        'Network quality': clientNetQuality.uplink
+    });
+    display('remoteVideoStats', {
+        'Receive FPS': metric(remote.receiveFrameRate), 'Decode FPS': metric(remote.decodeFrameRate),
+        'Render FPS': metric(remote.renderFrameRate),
+        Resolution: resolution(remote.receiveResolutionWidth, remote.receiveResolutionHeight),
+        Bitrate: metric(remote.receiveBitrate, ' Mbps', 1e-6),
+        'Receive delay': metric(remote.receiveDelay, ' ms'), 'Packets lost': metric(remote.receivePacketsLost),
+        'End-to-end delay': metric(remote.end2EndDelay, ' ms'), 'Transport delay': metric(remote.transportDelay, ' ms'),
+        'Freeze rate': metric(remote.freezeRate, '%'), 'Total freeze time': metric(remote.totalFreezeTime, ' s'),
+        'Network quality': clientNetQuality2.downlink
+    });
+    if (!networkData) return;
     const time = (Date.now() - startTime) / 1000;
-    
-    // Cap FPS values at 60
-    const localFPS = Math.min(localVideoStats.sendFrameRate, 60);
-    const remoteFPS = remoteVideoStats ? Math.min(remoteVideoStats.receiveFrameRate, 60) : 0;
-    
-    networkData.addRow([
-        time,
-        Number(clientStats.SendBitrate) * 0.000001,
-        Number(clientStats2.RecvBitrate) * 0.000001
-    ]);
 
-    fpsData.addRow([
-        time,
-        localFPS,
-        remoteFPS
-    ]);
-
-    if (networkData.getNumberOfRows() > 60) {
-        networkData.removeRow(0);
+    for (const [data, ...values] of [
+        [networkData, clientStats.SendBitrate / 1e6, clientStats2.RecvBitrate / 1e6],
+        [fpsData, local.sendFrameRate, remote.receiveFrameRate],
+        [resolutionData, local.sendResolutionWidth, local.sendResolutionHeight, remote.receiveResolutionWidth, remote.receiveResolutionHeight],
+        [virtualBgCostData, isVirtualBackgroundEnabled ? lastVirtualBgCost : 0]
+    ]) {
+        data.addRow([time, ...values.map(value => Number.isFinite(value) ? value : null)]);
+        if (data.getNumberOfRows() > 60) data.removeRow(0);
     }
-
-    if (fpsData.getNumberOfRows() > 60) {
-        fpsData.removeRow(0);
-    }
-
-    try {
-        networkChart.draw(networkData, {
-            ...chartOptions,
-            title: 'Network Quality',
-            vAxis: { title: 'Bitrate (Mbps)', minValue: 0, maxValue: 10 }
-        });
-
-        fpsChart.draw(fpsData, {
-            ...chartOptions,
-            title: 'Frame Rate',
-            vAxis: { title: 'FPS', minValue: 0, maxValue: 60 }
-        });
-    } catch (error) {
-        console.error("Error updating charts:", error);
-    }
-
-    // Update resolution chart with capped values
-    resolutionData.addRow([
-        time,
-        Math.min(localVideoStats.sendResolutionWidth, 1920),
-        Math.min(localVideoStats.sendResolutionHeight, 1080),
-        remoteVideoStats ? Math.min(remoteVideoStats.receiveResolutionWidth, 1920) : 0,
-        remoteVideoStats ? Math.min(remoteVideoStats.receiveResolutionHeight, 1080) : 0
-    ]);
-
-    if (resolutionData.getNumberOfRows() > 60) {
-        resolutionData.removeRow(0);
-    }
-
-    try {
-        resolutionChart.draw(resolutionData, {
-            ...chartOptions,
-            title: 'Resolution',
-            vAxis: { title: 'Pixels', minValue: 0, maxValue: 1920 }
-        });
-    } catch (error) {
-        console.error("Error updating resolution chart:", error);
-    }
-
-    // Update virtual background cost chart
-    virtualBgCostData.addRow([time, isVirtualBackgroundEnabled ? lastVirtualBgCost : 0]);
-    if (virtualBgCostData.getNumberOfRows() > 60) {
-        virtualBgCostData.removeRow(0);
-    }
-
-    try {
-        virtualBgCostChart.draw(virtualBgCostData, {
-            ...chartOptions,
-            title: 'Virtual Background Cost',
-            vAxis: { title: 'Cost', minValue: 0 }
-        });
-    } catch (error) {
-        console.error("Error updating virtual background cost chart:", error);
-    }
+    drawCharts();
 }
 
-// Add settings toggle functionality
-function toggleSettings() {
-    const controls = document.querySelector('.controls');
-    controls.classList.toggle('hidden');
-    settingsToggleBtn.textContent = controls.classList.contains('hidden') ? 'Show Settings' : 'Hide Settings';
-}
-
-// Initialize everything after DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
-        // Add GitHub link
-        const githubLink = document.createElement('a');
-        githubLink.href = 'https://github.com/frank005/catProxy';
-        githubLink.className = 'github-link';
-        githubLink.target = '_blank';
-        githubLink.rel = 'noopener noreferrer';
-        githubLink.innerHTML = `<svg viewBox="0 0 16 16" version="1.1" aria-hidden="true">
-            <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
-        </svg>`;
-        document.body.appendChild(githubLink);
-    
-    // Set default cat background for video containers
-    if (localVideo) localVideo.innerHTML = '<div class="no-video"></div>';
-    if (remoteVideo) remoteVideo.innerHTML = '<div class="no-video"></div>';
-
-    // Initialize Google Charts
-    google.charts.load('current', {'packages':['corechart']});
-    google.charts.setOnLoadCallback(initializeCharts);
-
     // Populate video profiles
     if (videoProfileSelect) {
         videoProfileSelect.innerHTML = videoProfiles.map(profile => 
@@ -1515,10 +1198,14 @@ document.addEventListener('DOMContentLoaded', () => {
     getDevices();
 
     // Add event listeners
-    if (joinBtn) joinBtn.addEventListener('click', joinChannel);
-    if (leaveBtn) leaveBtn.addEventListener('click', leaveChannel);
-    if (muteMicBtn) muteMicBtn.addEventListener('click', toggleMicrophone);
-    if (muteCameraBtn) muteCameraBtn.addEventListener('click', toggleCamera);
+    byId('setup').addEventListener('submit', event => {
+        event.preventDefault();
+        joinChannel();
+    });
+    leaveBtn.addEventListener('click', leaveChannel);
+    muteMicBtn.addEventListener('click', () => toggleDevice('microphone'));
+    byId('startCamera').addEventListener('click', () => toggleDevice('camera'));
+    muteCameraBtn.addEventListener('click', () => toggleDevice('camera'));
     if (dualStreamBtn) dualStreamBtn.addEventListener('click', toggleDualStream);
     if (switchStreamBtn) switchStreamBtn.addEventListener('click', switchStream);
     if (virtualBgBtn) virtualBgBtn.addEventListener('click', toggleVirtualBackground);
@@ -1532,59 +1219,27 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     }
-    if (cameraSelect) cameraSelect.addEventListener('change', switchCamera);
-
-    // Set initial button states
-    if (leaveBtn) {
-        leaveBtn.disabled = true;
-        leaveBtn.style.opacity = '0.5';
+    for (const select of [cameraSelect, micSelect]) {
+        select.addEventListener('change', async () => {
+            const track = select === cameraSelect ? localVideoTrack : localAudioTrack;
+            if (!track || !select.value) return;
+            try {
+                await track.setDevice(select.value);
+                if (select === cameraSelect && isVirtualBackgroundEnabled) await updateVirtualBackground();
+            } catch (error) {
+                showPopup('Device switch failed: ' + error.message);
+            }
+        });
     }
-    
-    [muteMicBtn, muteCameraBtn, dualStreamBtn, switchStreamBtn, virtualBgBtn, ainsBtn, beautyBtn].forEach(btn => {
-        if (!btn) return;
-        btn.disabled = true;
-        btn.style.opacity = '0.5';
-    });
-    if (watermarkBtn) {
-        watermarkBtn.disabled = false;
-        watermarkBtn.style.opacity = '1';
-    }
-
-    // Handle window resize for charts
-    window.addEventListener('resize', () => {
-        if (networkChart && fpsChart) {
-            networkChart.draw(networkData, {
-                title: 'Network Quality',
-                vAxis: { title: 'Bitrate (Mbps)' }
-            });
-            fpsChart.draw(fpsData, {
-                title: 'Frame Rate',
-                vAxis: { title: 'FPS' }
-            });
-        }
-    });
-
-    // Add settings toggle button
-    settingsToggleBtn = document.createElement('button');
-    settingsToggleBtn.className = 'settings-toggle';
-    settingsToggleBtn.textContent = 'Hide Settings';
-    settingsToggleBtn.addEventListener('click', toggleSettings);
-    document.body.appendChild(settingsToggleBtn);
-
-    // Add video profile change handler
+    window.initBeautyControls?.();
+    syncControls();
+    window.addEventListener('resize', drawCharts);
     videoProfileSelect.addEventListener('change', async () => {
-        if (!localVideoTrack) {
-            showPopup("No video track available");
-            return;
-        }
-
+        if (!localVideoTrack) return;
         try {
-            const selectedProfile = videoProfileSelect.value;
-            await localVideoTrack.setEncoderConfiguration(selectedProfile);
-            showPopup(`Video profile updated to ${selectedProfile}`);
+            await localVideoTrack.setEncoderConfiguration(videoProfileSelect.value);
         } catch (error) {
-            console.error("Error updating video profile:", error);
-            showPopup("Failed to update video profile");
+            showPopup('Could not apply video profile: ' + error.message);
         }
     });
 
@@ -1647,52 +1302,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Update logo click handler
-    const logo = document.querySelector('.logo');
-    logo.style.cursor = 'pointer';
-    
-    logo.addEventListener('click', () => {
-        // Increment click count
-        logoClickCount++;
-        
-        // Clear existing timeout
-        if (logoClickTimeout) {
-            clearTimeout(logoClickTimeout);
-        }
-        
-        // Set new timeout to reset counter
-        logoClickTimeout = setTimeout(() => {
-            logoClickCount = 0;
-        }, 3000);
-        
-        // Check if we've reached 3 clicks
-        if (logoClickCount === 3) {
-            // Show SVC popup
-            svcPopup.classList.add('show');
-            svcOverlay.classList.add('show');
-            showPopup("🎮 You found the secret SVC controls!");
-        }
-    });
-
-    // Add SVC popup event listeners
-    svcSaveBtn.addEventListener('click', () => {
-        saveSVCSettings();
-        closeSVCPopup();
-    });
-
-    svcCancelBtn.addEventListener('click', closeSVCPopup);
-    svcOverlay.addEventListener('click', closeSVCPopup);
-
-    // Add enable SVC checkbox handler
-    enableSVCCheckbox.addEventListener('change', (e) => {
-        const svcControls = document.getElementById('svcControls');
-        svcControls.style.display = e.target.checked ? 'block' : 'none';
-        isSVCEnabled = e.target.checked;
-        
-        if (e.target.checked) {
-            showPopup("🎮 SVC enabled! Make sure to save before joining the call.");
-        } else {
-            showPopup("SVC disabled");
+    enableSVCCheckbox.addEventListener('change', () => {
+        isSVCEnabled = enableSVCCheckbox.checked;
+        svcControls.style.display = isSVCEnabled ? 'flex' : 'none';
+        if (isSVCEnabled && window.AgoraRTC) {
+            AgoraRTC.setParameter('SVC', ['vp9']);
+            AgoraRTC.setParameter('ENABLE_AUT_CC', true);
         }
     });
 
@@ -1708,37 +1323,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // Add event listener for apply button
     document.getElementById('applySVCBtn').addEventListener('click', updateSVCLayers);
 });
-
-// Add function to close SVC popup
-function closeSVCPopup() {
-    svcPopup.classList.remove('show');
-    svcOverlay.classList.remove('show');
-}
-
-// Add function to save SVC settings
-function saveSVCSettings() {
-    isSVCEnabled = enableSVCCheckbox.checked;
-    if (isSVCEnabled) {
-        currentSpatialLayer = parseInt(document.getElementById('spatialLayer').value);
-        currentTemporalLayer = parseInt(document.getElementById('temporalLayer').value);
-        
-        // Set SVC parameters immediately
-        AgoraRTC.setParameter("SVC",["vp9"]);
-        AgoraRTC.setParameter("ENABLE_AUT_CC",true);
-        
-        // Store settings for the current user
-        if (client && client.uid) {
-            layers[client.uid] = {
-                spatialLayer: currentSpatialLayer,
-                temporalLayer: currentTemporalLayer
-            };
-        }
-        
-        showPopup(`SVC settings saved! Spatial: ${currentSpatialLayer}, Temporal: ${currentTemporalLayer}`);
-    } else {
-        showPopup("SVC disabled");
-    }
-}
 
 // Add function to update SVC layers
 async function updateSVCLayers() {
@@ -1777,8 +1361,3 @@ async function updateSVCLayers() {
         showPopup("Failed to update SVC layers");
     }
 }
-
-// Add toggle for SVC controls
-function toggleSVCControls() {
-    svcControls.style.display = svcControls.style.display === 'none' ? 'block' : 'none';
-} 
