@@ -23,19 +23,6 @@ let whiteLevel = 60;
 let rednessLevel = 10;
 let sharpnessLevel = 30;
 
-// Initialize beauty extension
-const beautyExtension = new BeautyExtension();
-AgoraRTC.registerExtensions([beautyExtension]);
-
-// Create beauty processor
-function createBeautyProcessor() {
-    if (!beautyProcessor) {
-        beautyProcessor = beautyExtension.createProcessor();
-        console.log("Created new beauty processor:", beautyProcessor);
-    }
-    return beautyProcessor;
-}
-
 // Helper function to completely clean up all processors
 async function cleanupProcessors() {
     console.log("Cleaning up all processors...");
@@ -267,7 +254,6 @@ async function toggleBeauty() {
             await rebuildVideoPipeline();
 
             beautyBtn.textContent = "Disable Beauty";
-            beautyBtn.style.background = '#fff3cd';
             beautyControls.style.display = 'flex';
             showPopup("Beauty effect enabled");
         } else {
@@ -296,7 +282,6 @@ async function toggleBeauty() {
             await rebuildVideoPipeline();
 
             beautyBtn.textContent = "Enable Beauty";
-            beautyBtn.style.background = '#fff3cd';
             beautyControls.style.display = 'none';
             showPopup("Beauty effect disabled");
         }
@@ -342,17 +327,7 @@ async function updateBeautyParams() {
 
 // Function to initialize beauty controls
 function initBeautyControls() {
-    const beautyControls = document.getElementById('beautyControls');
     const beautyBtn = document.getElementById('beautyBtn');
-
-    // Style the beauty button to match other buttons
-    beautyBtn.style.background = '#fff3cd';
-    beautyBtn.style.border = '1px solid #ffeeba';
-    beautyBtn.style.color = '#856404';
-    beautyBtn.style.padding = '6px 12px';
-    beautyBtn.style.borderRadius = '4px';
-    beautyBtn.style.cursor = 'pointer';
-
     // Add event listener to beauty button
     beautyBtn.addEventListener('click', toggleBeauty);
 
@@ -362,12 +337,6 @@ function initBeautyControls() {
     document.getElementById('whiteLevel').addEventListener('input', updateBeautyParams);
     document.getElementById('rednessLevel').addEventListener('input', updateBeautyParams);
     document.getElementById('sharpnessLevel').addEventListener('input', updateBeautyParams);
-
-    // Style the beauty controls to match the app theme
-    const sliders = beautyControls.querySelectorAll('input[type="range"]');
-    sliders.forEach(slider => {
-        slider.style.accentColor = '#ffc107';
-    });
 }
 
 // Export functions
