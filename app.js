@@ -382,7 +382,7 @@ function setupEventHandlers() {
         try {
             await client.subscribe(user, mediaType);
             console.log("Subscribed to", mediaType, "from user", user.uid);
-            
+
             if (mediaType === "audio") {
                 remoteAudioTrack = user.audioTrack;
                 remoteAudioTrack.play();
@@ -450,12 +450,12 @@ async function getDevices() {
 
 
         // Populate microphone select
-        micSelect.innerHTML = audioDevices.map(device => 
+        micSelect.innerHTML = audioDevices.map(device =>
             `<option value="${device.deviceId}">${device.label || `Microphone ${device.deviceId}`}</option>`
         ).join('');
 
         // Populate camera select
-        cameraSelect.innerHTML = videoDevices.map(device => 
+        cameraSelect.innerHTML = videoDevices.map(device =>
             `<option value="${device.deviceId}">${device.label || `Camera ${device.deviceId}`}</option>`
         ).join('');
     } catch (error) {
@@ -510,16 +510,16 @@ async function createLocalVideoTrack() {
     try {
         const selectedProfile = videoProfileSelect.value || "720p_3"; // Default to 720p_3 if none selected
         const config = videoProfiles.find(p => p.value === selectedProfile) || videoProfiles.find(p => p.value === "720p_3");
-        
+
         localVideoTrack = await AgoraRTC.createCameraVideoTrack({
             encoderConfig: config.value,
             optimizationMode: "motion",
             source: cameraSelect.value
         });
-        
+
         // Set initial encoder configuration
         await localVideoTrack.setEncoderConfiguration(config.value);
-        
+
         // ... rest of the function ...
     } catch (error) {
         console.error("Error creating local video track:", error);
@@ -662,7 +662,7 @@ async function joinChannel() {
 
         showPopup("Initializing Agora client...");
         await initializeAgoraClient();
-        
+
         showPopup("Creating local tracks...");
         await createLocalTracks();
 
@@ -710,7 +710,7 @@ async function joinChannel() {
         // Join channel as audience (SDK assigns a different UID for loopback subscribe)
         showPopup("Joining channel as audience...");
         await client2.join(appId, channelName, token, null);
-        
+
         startTime = Date.now();
         startStatsMonitoring();
 
@@ -751,7 +751,7 @@ async function joinChannel() {
 async function leaveChannel() {
     try {
         showPopup("Starting leave process...");
-        
+
         // Disable beauty effect (if enabled) before closing the track.
         if (window.isBeautyEnabled && typeof window.toggleBeauty === 'function') {
             try {
@@ -903,7 +903,7 @@ async function leaveChannel() {
         if (window.CatEncryption) {
             await window.CatEncryption.clearEncryptionOnClients([client, client2]);
         }
-        
+
         stopStatsMonitoring();
 
         showPopup("Successfully left channel!");
@@ -1086,10 +1086,10 @@ async function switchStream() {
             newStreamType = 1; // Low quality
             newButtonText = "Set to High Quality";
         }
-        
+
         // Set the stream type for the remote user
         await client2.setRemoteVideoStreamType(remoteUser.uid, newStreamType);
-        
+
         switchStreamBtn.textContent = newButtonText;
         showPopup(`Switched to ${newStreamType === 0 ? "high" : "low"} quality stream`);
     } catch (error) {
@@ -1113,7 +1113,7 @@ function showPopup(message) {
     popup.className = 'popup';
     popup.textContent = message;
     container.appendChild(popup);
-    
+
     // Remove popup after delay
     setTimeout(() => {
         popup.style.animation = 'fadeOut 0.3s ease-out';
@@ -1225,14 +1225,14 @@ async function toggleVirtualBackground() {
         if (!isVirtualBackgroundEnabled) {
             console.log("Enabling virtual background...");
             showPopup("Enabling virtual background...");
-            
+
             // Create and register virtual background extension
             const vb = new VirtualBackgroundExtension();
             AgoraRTC.registerExtensions([vb]);
-            
+
             // Create processor
             const processor = await vb.createProcessor();
-            
+
             // Set up event handlers
             processor.eventBus.on("PERFORMANCE_WARNING", () => {
                 console.warn("Performance warning!");
@@ -1359,13 +1359,13 @@ async function toggleAins() {
         if (!isAinsEnabled) {
             console.log("Enabling AINS...");
             showPopup("Enabling AINS...");
-            
+
             // Create and register AINS extension
             const denoiser = new AIDenoiser.AIDenoiserExtension({
                 assetsPath: 'https://agora-packages.s3.us-west-2.amazonaws.com/ext/aidenoiser/external'
             });
             AgoraRTC.registerExtensions([denoiser]);
-            
+
             denoiser.onloaderror = (e) => {
                 console.error(e);
                 showPopup("AINS load error");
@@ -1373,7 +1373,7 @@ async function toggleAins() {
 
             // Create processor
             const processor = denoiser.createProcessor();
-            
+
             // Set up event handlers
             processor.onoverload = async (elapsedTimeInMs) => {
                 console.log(`"overload!!! elapsed: ${elapsedTimeInMs}`);
@@ -1391,7 +1391,7 @@ async function toggleAins() {
 
             // Pipe the processor
             await localAudioTrack.pipe(processor).pipe(localAudioTrack.processorDestination);
-            
+
             // Enable and configure
             try {
                 await processor.enable();
@@ -1439,14 +1439,14 @@ function startStatsMonitoring() {
             const clientStats = await client.getRTCStats();
             const clientStats2 = await client2.getRTCStats();
             const localVideoStats = await client.getLocalVideoStats();
-            
+
             // Get remote stats for the specific user
             let remoteVideoStats = {};
             const remoteUser = client2.remoteUsers.find(user => user.uid === client.uid);
             if (remoteUser) {
                 remoteVideoStats = await client2.getRemoteVideoStats()[remoteUser.uid];
             }
-            
+
             updateStats(clientStats, clientStats2, localVideoStats, remoteVideoStats);
         } catch (error) {
             console.error("Error getting stats:", error);
@@ -1472,7 +1472,7 @@ function updateStats(clientStats, clientStats2, localVideoStats, remoteVideoStat
     if (window.maybeRefreshWatermarkLayoutForResolutionChange) {
         Promise.resolve(window.maybeRefreshWatermarkLayoutForResolutionChange()).catch(() => {});
     }
-    
+
     // Update overall stats
     document.getElementById('overallStats').innerHTML = [
         `Local UID: ${client.uid}`,
@@ -1515,11 +1515,11 @@ function updateStats(clientStats, clientStats2, localVideoStats, remoteVideoStat
 
     // Update charts
     const time = (Date.now() - startTime) / 1000;
-    
+
     // Cap FPS values at 60
     const localFPS = Math.min(localVideoStats.sendFrameRate, 60);
     const remoteFPS = remoteVideoStats ? Math.min(remoteVideoStats.receiveFrameRate, 60) : 0;
-    
+
     networkData.addRow([
         time,
         Number(clientStats.SendBitrate) * 0.000001,
@@ -1564,16 +1564,16 @@ function updateStats(clientStats, clientStats2, localVideoStats, remoteVideoStat
 
 // Initialize everything after DOM is loaded
 document.addEventListener('DOMContentLoaded', () => {
-        // Add GitHub link
-        const githubLink = document.createElement('a');
+        // Add GitHub link when the static fallback is not present.
+        const githubLink = document.querySelector('.github-link') || document.createElement('a');
         githubLink.href = 'https://github.com/frank005/catProxy';
         githubLink.className = 'github-link';
         githubLink.target = '_blank';
         githubLink.rel = 'noopener noreferrer';
-        githubLink.innerHTML = `<svg viewBox="0 0 16 16" version="1.1" aria-hidden="true">
+        githubLink.innerHTML = githubLink.innerHTML || `<svg viewBox="0 0 16 16" version="1.1" aria-hidden="true">
             <path fill-rule="evenodd" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path>
         </svg>`;
-        document.body.appendChild(githubLink);
+        if (!githubLink.parentNode) document.body.appendChild(githubLink);
 
     loadCredentialsFromStorage();
     setUiMode(false);
@@ -1588,35 +1588,35 @@ document.addEventListener('DOMContentLoaded', () => {
     if (generateTokenBtn) {
         generateTokenBtn.addEventListener('click', () => generateRtcToken({ fillInput: true }));
     }
-    
+
     // Set default cat background for video containers
     if (localVideo) localVideo.innerHTML = '<div class="no-video"></div>';
     if (remoteVideo) remoteVideo.innerHTML = '<div class="no-video"></div>';
 
     // Populate video profiles
     if (videoProfileSelect) {
-        videoProfileSelect.innerHTML = videoProfiles.map(profile => 
+        videoProfileSelect.innerHTML = videoProfiles.map(profile =>
             `<option value="${profile.value}" title="${profile.detail}" ${profile.value === "720p_3" ? "selected" : ""}>${profile.label}</option>`
         ).join('');
     }
 
     // Populate regions
     if (geoFenceSelect) {
-        geoFenceSelect.innerHTML = regions.map(region => 
+        geoFenceSelect.innerHTML = regions.map(region =>
             `<option value="${region.value}">${region.label}</option>`
         ).join('');
     }
 
     // Populate proxy modes
     if (cloudProxySelect) {
-        cloudProxySelect.innerHTML = proxyModes.map(mode => 
+        cloudProxySelect.innerHTML = proxyModes.map(mode =>
             `<option value="${mode.value}" title="${mode.detail}">${mode.label}</option>`
         ).join('');
     }
 
     // Populate audio profiles
     if (audioProfileSelect) {
-        audioProfileSelect.innerHTML = audioProfiles.map(profile => 
+        audioProfileSelect.innerHTML = audioProfiles.map(profile =>
             `<option value='${typeof profile.value === 'string' ? profile.value : JSON.stringify(profile.value)}' title="${profile.detail}" ${profile.value === "speech_standard" ? "selected" : ""}>${profile.label}</option>`
         ).join('');
     }
@@ -1649,7 +1649,7 @@ document.addEventListener('DOMContentLoaded', () => {
         leaveBtn.disabled = true;
         leaveBtn.style.opacity = '0.5';
     }
-    
+
     [muteMicBtn, muteCameraBtn, dualStreamBtn, switchStreamBtn, virtualBgBtn, ainsBtn, beautyBtn].forEach(btn => {
         if (!btn) return;
         btn.disabled = true;
@@ -1742,21 +1742,21 @@ document.addEventListener('DOMContentLoaded', () => {
     // Update logo click handler
     const logo = document.querySelector('.logo');
     logo.style.cursor = 'pointer';
-    
+
     logo.addEventListener('click', () => {
         // Increment click count
         logoClickCount++;
-        
+
         // Clear existing timeout
         if (logoClickTimeout) {
             clearTimeout(logoClickTimeout);
         }
-        
+
         // Set new timeout to reset counter
         logoClickTimeout = setTimeout(() => {
             logoClickCount = 0;
         }, 3000);
-        
+
         // Check if we've reached 3 clicks
         if (logoClickCount === 3) {
             // Show SVC popup
@@ -1842,11 +1842,11 @@ function saveSVCSettings() {
         const temporalValue = document.getElementById('temporalValue');
         if (spatialValue) spatialValue.textContent = String(currentSpatialLayer);
         if (temporalValue) temporalValue.textContent = String(currentTemporalLayer);
-        
+
         // Set SVC parameters immediately
         AgoraRTC.setParameter("SVC",["vp9"]);
         AgoraRTC.setParameter("ENABLE_AUT_CC",true);
-        
+
         // Store settings for the current user
         if (client && client.uid) {
             layers[client.uid] = {
@@ -1854,7 +1854,7 @@ function saveSVCSettings() {
                 temporalLayer: currentTemporalLayer
             };
         }
-        
+
         showPopup(`SVC settings saved! Spatial: ${currentSpatialLayer}, Temporal: ${currentTemporalLayer}`);
     } else {
         showPopup("SVC disabled");
@@ -1902,4 +1902,4 @@ async function updateSVCLayers() {
 // Add toggle for SVC controls
 function toggleSVCControls() {
     svcControls.style.display = svcControls.style.display === 'none' ? 'block' : 'none';
-} 
+}
