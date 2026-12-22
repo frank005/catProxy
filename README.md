@@ -4,8 +4,8 @@ A modern web-based Agora RTC demo focused on cloud proxy, with a **Simple mode**
 
 ## Modes
 
-- **Simple (default):** App ID, Token, Channel Name, User ID, optional App Certificate, Join/Leave, mute controls, and opt-in encryption and screenshot upload.
-- **Advanced:** Devices, profiles, cloud proxy, geo-fence, virtual background, AINS, beauty, watermark, dual stream, SVC, and charts.
+- **Simple (default):** App ID, Token, Channel Name, User ID, optional App Certificate, Join/Leave, and mute controls.
+- **Advanced:** Encryption, screenshot upload, cloud proxy, geo-fence, virtual background, AINS, beauty, watermark, dual stream, SVC, and charts.
 
 ## Optional App Certificate / tokens
 
@@ -42,10 +42,8 @@ Screenshot upload is **off by default** and can be turned on before joining. Che
 1. Open `index.html` (or serve the folder).
 2. In Simple mode, enter App ID + channel name.
 3. Optionally enter a token, or an App Certificate to generate one.
-4. Optionally enable encryption and generate a key/salt.
-5. Optionally enable screenshot upload before joining.
-6. Click **Join Channel**.
-7. Switch to **Advanced** for proxy, devices, effects, and charts.
+4. Click **Join Channel**.
+5. Switch to **Advanced** before joining to enable encryption or screenshot upload, and for proxy, devices, effects, and charts.
 
 ## Secret SVC controls
 

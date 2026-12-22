@@ -633,11 +633,15 @@ function setUiMode(advanced) {
     const advancedBtn = document.getElementById('advancedModeBtn');
 
     const beautyControls = document.getElementById('beautyControls');
+    const encryptionSection = document.getElementById('encryptionSection');
+    const screenshotSection = document.getElementById('screenshotSection');
 
     if (advancedControls) advancedControls.hidden = !isAdvancedMode;
     if (advancedButtons) advancedButtons.hidden = !isAdvancedMode;
     if (statsOverview) statsOverview.hidden = !isAdvancedMode;
     if (beautyControls) beautyControls.hidden = !isAdvancedMode;
+    if (encryptionSection) encryptionSection.hidden = !isAdvancedMode;
+    if (screenshotSection) screenshotSection.hidden = !isAdvancedMode;
 
     document.body.classList.toggle('advanced-mode', isAdvancedMode);
     document.body.classList.toggle('simple-mode', !isAdvancedMode);
