@@ -4,7 +4,7 @@ A modern web-based Agora RTC demo focused on cloud proxy, with a **Simple mode**
 
 ## Modes
 
-- **Simple (default):** App ID, Token, Channel Name, User ID, optional App Certificate, Join/Leave, mute controls, and an opt-in encryption checkbox.
+- **Simple (default):** App ID, Token, Channel Name, User ID, optional App Certificate, Join/Leave, mute controls, and opt-in encryption and screenshot upload.
 - **Advanced:** Devices, profiles, cloud proxy, geo-fence, virtual background, AINS, beauty, watermark, dual stream, SVC, and charts.
 
 ## Optional App Certificate / tokens
@@ -15,11 +15,16 @@ Paste an App Certificate and click **Generate Token** (or leave Token empty and 
 
 Encryption is **off by default**. Check **Enable encryption** to reveal mode / secret / salt fields (ported from the octopiencryption demo). Config is applied with `setEncryptionConfig` on both clients before join and cleared on leave.
 
+## Optional screenshot upload
+
+Screenshot upload is **off by default** and can be turned on before joining. Check **Enable screenshot upload** to set the interval (minimum 1000 ms), optional cloud-storage prefix, and optional extra info. After the host joins and publishes video, and the audience loopback client has joined, the demo calls `enableContentInspect` on the host only with `inspectType: ["supervise"]`. The audience client does not publish, so it is not inspected. The Agora project must have Video Screenshot Upload enabled. Leaving the channel calls `disableContentInspect` on the host.
+
 ## Features
 
 - Simple / Advanced UI toggle
 - Optional client-side RTC token generation
 - Optional media encryption (AES-GCM / GCM2 / XTS / ECB / SM4)
+- Optional local screenshot upload (`enableContentInspect`)
 - Cloud proxy (UDP/TCP)
 - Geo-fencing
 - Virtual background, AINS, beauty, watermark
@@ -38,8 +43,9 @@ Encryption is **off by default**. Check **Enable encryption** to reveal mode / s
 2. In Simple mode, enter App ID + channel name.
 3. Optionally enter a token, or an App Certificate to generate one.
 4. Optionally enable encryption and generate a key/salt.
-5. Click **Join Channel**.
-6. Switch to **Advanced** for proxy, devices, effects, and charts.
+5. Optionally enable screenshot upload before joining.
+6. Click **Join Channel**.
+7. Switch to **Advanced** for proxy, devices, effects, and charts.
 
 ## Secret SVC controls
 

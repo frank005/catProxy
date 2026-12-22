@@ -32,6 +32,12 @@ let lastVirtualBgCost = 0;
 let isAdvancedMode = false;
 const CATPROXY_STORAGE_KEY = 'catProxyCredentials';
 
+// Screenshot upload is armed in the UI before join. The Web SDK only accepts
+// enableContentInspect after the host client is CONNECTED.
+let isScreenshotUploadRunning = false;
+let isScreenshotUploadStarting = false;
+let screenshotUploadApplyChain = Promise.resolve();
+
 // Add audio profiles configuration
 const audioProfiles = [{
     label: "speech_low_quality",
@@ -318,6 +324,8 @@ async function initializeAgoraClient() {
 
     AgoraRTC.setParameter("EXPERIMENTS", {"netqSensitivityMode": 1});
 
+    isScreenshotUploadRunning = false;
+    isScreenshotUploadStarting = false;
     client = AgoraRTC.createClient({ mode: "live", codec: "vp9" });
     client2 = AgoraRTC.createClient({ mode: "live", codec: "vp9" });
 
@@ -369,6 +377,18 @@ function setupEventHandlers() {
     client.on("join-fallback-to-proxy", () => {
         console.log("Falling back to proxy");
         showPopup("Falling back to proxy");
+    });
+
+    client.on("content-inspect-connection-state-change", (prevState, state) => {
+        console.log("Screenshot upload connection:", prevState, "->", state);
+        if (state === "CONNECTED") {
+            showPopup("Screenshot upload connected");
+        }
+    });
+
+    client.on("content-inspect-error", (error) => {
+        console.error("Screenshot upload error:", error);
+        showPopup(`Screenshot upload error: ${error && (error.message || error.code) ? (error.message || error.code) : error}`);
     });
 
     // Stream type change handler
@@ -628,6 +648,147 @@ function setUiMode(advanced) {
     if (isAdvancedMode) drawCharts();
 }
 
+function isHostClientConnected() {
+    return !!(client && client.connectionState === "CONNECTED");
+}
+
+function isScreenshotUploadChecked() {
+    const el = document.getElementById("enableScreenshotUpload");
+    return !!(el && el.checked);
+}
+
+function readScreenshotInspectConfig() {
+    const intervalEl = document.getElementById("screenshotInterval");
+    const prefixEl = document.getElementById("screenshotOssPrefix");
+    const extraEl = document.getElementById("screenshotExtraInfo");
+    let interval = intervalEl ? parseInt(intervalEl.value, 10) : 2000;
+    if (!Number.isFinite(interval) || interval < 1000) interval = 1000;
+    if (intervalEl && String(intervalEl.value) !== String(interval)) {
+        intervalEl.value = String(interval);
+    }
+
+    const config = {
+        interval,
+        inspectType: ["supervise"],
+    };
+    const prefix = prefixEl ? prefixEl.value.trim() : "";
+    const extraInfo = extraEl ? extraEl.value.trim() : "";
+    if (prefix) config.ossFilePrefix = prefix;
+    if (extraInfo) config.extraInfo = extraInfo;
+    return config;
+}
+
+function updateScreenshotFieldVisibility() {
+    const fields = document.getElementById("screenshotFields");
+    if (fields) fields.hidden = !isScreenshotUploadChecked();
+}
+
+async function stopScreenshotUpload() {
+    const host = client;
+    if (!host || typeof host.disableContentInspect !== "function") {
+        isScreenshotUploadRunning = false;
+        return;
+    }
+    if (!isScreenshotUploadRunning && !isScreenshotUploadStarting) return;
+    try {
+        await host.disableContentInspect();
+    } catch (error) {
+        console.warn("Failed to disable screenshot upload:", error);
+    } finally {
+        isScreenshotUploadRunning = false;
+    }
+}
+
+async function startScreenshotUpload() {
+    // Host publishes the local video. Audience client2 only subscribes for loopback.
+    const host = client;
+    if (!isHostClientConnected()) {
+        showPopup("Screenshot upload starts after you join the channel");
+        return false;
+    }
+    if (typeof host.enableContentInspect !== "function") {
+        showPopup("This SDK build does not support screenshot upload");
+        return false;
+    }
+    if (!localVideoTrack) {
+        showPopup("Screenshot upload needs a published local video track");
+        return false;
+    }
+
+    const config = readScreenshotInspectConfig();
+    isScreenshotUploadStarting = true;
+    try {
+        if (isScreenshotUploadRunning) {
+            await stopScreenshotUpload();
+        }
+        await host.enableContentInspect(config);
+        if (client !== host || host.connectionState !== "CONNECTED") {
+            try {
+                await host.disableContentInspect();
+            } catch (error) {
+                console.warn("Screenshot upload finished after leave:", error);
+            }
+            isScreenshotUploadRunning = false;
+            return false;
+        }
+        isScreenshotUploadRunning = true;
+        showPopup(`Screenshot upload enabled every ${config.interval} ms`);
+        return true;
+    } catch (error) {
+        isScreenshotUploadRunning = false;
+        console.error("Failed to enable screenshot upload:", error);
+        showPopup(`Failed to enable screenshot upload: ${error.message || error}`);
+        return false;
+    } finally {
+        isScreenshotUploadStarting = false;
+    }
+}
+
+function queueScreenshotUploadSync() {
+    screenshotUploadApplyChain = screenshotUploadApplyChain
+        .then(async () => {
+            if (!isScreenshotUploadChecked()) {
+                await stopScreenshotUpload();
+                return;
+            }
+            // Before join, the checkbox only arms the option. Join applies it.
+            if (!isHostClientConnected()) return;
+            await startScreenshotUpload();
+        })
+        .catch((error) => {
+            console.error("Screenshot upload sync failed:", error);
+        });
+    return screenshotUploadApplyChain;
+}
+
+function initScreenshotUploadUi() {
+    const enableEl = document.getElementById("enableScreenshotUpload");
+    const intervalEl = document.getElementById("screenshotInterval");
+    const prefixEl = document.getElementById("screenshotOssPrefix");
+    const extraEl = document.getElementById("screenshotExtraInfo");
+
+    if (enableEl) {
+        enableEl.addEventListener("change", () => {
+            updateScreenshotFieldVisibility();
+            if (enableEl.checked && !isHostClientConnected()) {
+                showPopup("Screenshot upload will start after join");
+            }
+            queueScreenshotUploadSync();
+        });
+    }
+
+    [intervalEl, prefixEl, extraEl].forEach((el) => {
+        if (!el) return;
+        el.addEventListener("change", () => {
+            if (isScreenshotUploadChecked() && isHostClientConnected()) {
+                queueScreenshotUploadSync();
+            }
+        });
+    });
+
+    updateScreenshotFieldVisibility();
+}
+
 // Join channel
 async function joinChannel() {
     try {
@@ -714,7 +875,8 @@ async function joinChannel() {
         startTime = Date.now();
         startStatsMonitoring();
 
-        // Update UI
+        // Update UI before screenshot upload so a slow or failed inspect
+        // cannot block the host/audience loopback controls.
         joinBtn.disabled = true;
         joinBtn.style.opacity = '0.5';
         leaveBtn.disabled = false;
@@ -741,6 +903,13 @@ async function joinChannel() {
         }
 
         showPopup("Successfully joined channel!");
+
+        // enableContentInspect runs on the host only, after both clients are in.
+        // client2 is the audience loopback and does not publish video.
+        if (isScreenshotUploadChecked()) {
+            showPopup("Starting screenshot upload...");
+            await queueScreenshotUploadSync();
+        }
     } catch (error) {
         console.error("Error joining channel:", error);
         showPopup(`Failed to join channel: ${error.message}`);
@@ -790,6 +959,11 @@ async function leaveChannel() {
                 console.error("Error removing AINS processor:", error);
                 showPopup("Error removing AINS processor");
             }
+        }
+
+        if (isScreenshotUploadRunning || isScreenshotUploadStarting) {
+            showPopup("Stopping screenshot upload...");
+            await stopScreenshotUpload();
         }
 
         // Stop proxy server if enabled
@@ -1578,6 +1752,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadCredentialsFromStorage();
     setUiMode(false);
     if (window.CatEncryption) window.CatEncryption.initEncryptionUi();
+    initScreenshotUploadUi();
 
     const simpleModeBtn = document.getElementById('simpleModeBtn');
     const advancedModeBtn = document.getElementById('advancedModeBtn');

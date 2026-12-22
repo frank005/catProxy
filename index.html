@@ -149,6 +149,29 @@
                 </div>
             </div>
 
+            <div class="screenshot-section" id="screenshotSection">
+                <label class="encryption-toggle-row" for="enableScreenshotUpload">
+                    <input type="checkbox" id="enableScreenshotUpload">
+                    <span>Enable screenshot upload</span>
+                </label>
+                <small class="small-text">Turn on before joining. Capture starts after join and video publish. Requires Video Screenshot Upload in Agora Console.</small>
+                <div class="screenshot-fields" id="screenshotFields" hidden>
+                    <div class="input-group">
+                        <label for="screenshotInterval">Interval (ms)</label>
+                        <input type="number" id="screenshotInterval" min="1000" step="500" value="2000">
+                        <small class="small-text">Minimum 1000 ms</small>
+                    </div>
+                    <div class="input-group">
+                        <label for="screenshotOssPrefix">Cloud storage prefix</label>
+                        <input type="text" id="screenshotOssPrefix" placeholder="Optional, e.g. channel/uid" autocomplete="off">
+                    </div>
+                    <div class="input-group">
+                        <label for="screenshotExtraInfo">Extra info</label>
+                        <input type="text" id="screenshotExtraInfo" placeholder="Optional callback note" maxlength="1024" autocomplete="off">
+                    </div>
+                </div>
+            </div>
+
             <div class="controls advanced-only" id="advancedControls" hidden>
                 <div class="input-group">
                     <label for="cloudProxy">Cloud Proxy</label>
